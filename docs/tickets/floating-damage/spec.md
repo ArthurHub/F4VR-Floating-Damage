@@ -1,0 +1,273 @@
+# Floating Damage VR v1: spec
+
+The build spec for v1 of Floating Damage VR, a public release for Fallout 4 VR. It is the destination of the [planning map](map.md) and the input to `/to-issues`. Every rule here was settled in a map ticket; each section names its ticket, which holds the evidence and the alternatives that were turned down.
+
+Terms are [GLOSSARY.md](../../../GLOSSARY.md)'s: **Hit**, **Tick**, **Damage Number**, **Tag**, **Target**, **Source**, **Blocked Damage**.
+
+## What v1 does
+
+When a Source damages a Target, a small number floats in the world at the Target: the health it lost. Numbers creep slowly and fade within 1.6 s. Crits and sneak attacks change the color. Damage over time (fire, poison, bleed) shows as a number per second. The player picks whose damage shows (the player, plus allies, or everyone) and tunes the look in Mods Config FO4 VR.
+
+**Out of scope** ([map](map.md)): flat Fallout 4, health bars, damage taken by the player, icons, one number per damage type within a Hit.
+
+## Architecture
+
+Damage is caught on the game's worker threads and shown on the game thread:
+
+1. **Capture**, on worker threads: a `TESHitEvent` sink for Hits and a patch of `Actor::HandleHealthDamage` for Ticks. Each reads what it needs on the spot, sorts the Source, and pushes a plain record into a queue under a mutex. Nothing on these threads touches config, the draw or the mod's other state.
+2. **Aggregation**, on the game thread in `onFrameUpdate()`: the queue is drained; pellets merge, Ticks gather into streams, and the filters run. What passes becomes a Damage Number.
+3. **Numbers and drawing**, on the game thread: a pool of live numbers ages, moves, fades and evicts, and each frame fills a `render::PrimitiveDraw` and publishes it.
+
+Suggested components (one issue each, or split further):
+
+| Component | Files | Holds |
+|---|---|---|
+| Capture | `src/capture/` | The sink, the vtable patch, the Hit/Tick matching, the queue. Needs the game |
+| Aggregation | `src/numbers/` | Pellet merging, Tick streams, rounding, filters on plain data. **Plain std**, unit tested in `tests/numbers/` |
+| Number pool | `src/numbers/` | Spawn, limits and eviction, age, fade, size, drift math. **Plain std**, unit tested |
+| Renderer | `src/render/` | Spawn points, line of sight, the draw: text, shadow, Tags, Blocked Damage |
+| Config | `src/Config.*`, `data/config/`, `spec.json` | The keys of [Config](#config) and the Mods Config page |
+
+The plain-std split follows the repo's CLAUDE.md: game-free logic in files of its own, tested in `tests/<area>/`.
+
+## Capture
+
+### Hits ([03](issues/03-hook-and-hit-data-on-vr.md))
+
+A `BSTEventSink<RE::TESHitEvent>` registered in `onGameLoaded()` on `RE::TESHitEvent::GetEventSource()` (`RelocationID(1411899, 2201886)`, `// VR: checked`). No detour.
+
+- **Filter:** keep an event only when `usesHitData` is set and `hitData.target` resolves to an actor that is not the player.
+- **Read `hitData` only.** The event's own fields (`target`, `cause`, `sourceFormID`) are not filled in yet when the sink runs ([08](issues/08-ally-sources.md)).
+- **Source:** `hitData.aggressor`.
+- **Value:** `hitData.healthDamage`. It is the health actually removed, including overkill and the body-part multiplier. Never `physicalDamage` or `totalDamage`.
+- **Blocked Damage:** `resistedPhysicalDamage + resistedTypedDamage`.
+- **Flags:** `kCritical` 0x8; `kSneakAttack` 0x800; `kFatal` 0x20 (the killing Hit); explosion 0x00100000; melee 0x00040000.
+- **Position:** `impactData.location`; it is (0,0,0) for explosions, which fall back as in [Spawn point](#spawn-point).
+- **Body part:** `damageLimb` (CommonLib's `LIMB_ENUM`: 0 torso, 1 head, 6 and 8 arms, 10 leg ...); -1 for explosions, which get no body-part Tag.
+- **Damage type:** the `damageTypes` entry with the largest value, compared with `physicalDamage` for the physical share. Empty `damageTypes` means physical. The values are pre-resistance base amounts, used only to pick the color.
+- **Health before:** the Target's Health actor value read in the sink. The event fires before its own damage lands, so this is the health before the Hit.
+
+### Ticks ([04](issues/04-damage-over-time.md))
+
+Patch `Actor::HandleHealthDamage(Actor* attacker, float damage)` at **VR Actor vtable slot 0x112** (`RE::VTABLE::Actor[0]`, REL::ID 1455516, VR 0x142D7C688; the game's function is 0x140E52500) with `write_vfunc` in `onModLoaded()`, and call the original.
+
+- The game calls it **after** Health has dropped, with a **negative** amount, for every health loss: each Hit's damage and every Tick.
+- `attacker` is the Source: a spell's caster, a thrown Molotov's thrower, or null (a console hazard).
+- A Tick is one call a frame per effect, at fractions of a point (bleed is about 0.022 a frame). A Molotov's fire is two effects, so two calls a frame.
+- Health before the call is Health after plus `|damage|`.
+
+**Dropping a Hit's own call.** Each Hit also makes one call, with amount = −`healthDamage` exactly, on the same worker thread and in the same frame, just after its event. The sink keeps a small thread-local list of the Hits it saw this frame (Target, `healthDamage`). A call whose Target and amount match an entry (`common::fEqual`) belongs to that Hit: it is dropped and the entry removed. Entries from an earlier frame are cleared. Any other call is a Tick. (Ticket 04 settled a one-entry record cleared by the next call. A list also covers a shotgun blast whose pellet events might all come before their calls. See [Spec checks](#spec-checks).)
+
+### Source class ([08](issues/08-ally-sources.md), [01](issues/01-v1-behavior-and-options.md))
+
+Each record carries its Source's class, decided at capture while the Source pointer is live:
+
+| Class | Test |
+|---|---|
+| `player` | the Source is `PlayerCharacter::GetSingleton()` |
+| `ally` | `RE::IsPlayerTeammate(*actor)`: `niFlags` bit 26, the flag the game's `SetPlayerTeammate` sets |
+| `other` | any other actor, a workshop turret included (it reports itself as the Source) |
+| `none` | no Source |
+
+The player's grenades and mines report the player; a teammate's explosive reports the teammate. The teammate flag is read as it is at that moment: the game sets and clears it as companions are recruited and dismissed. Nothing about the Source is resolved later.
+
+### The queue
+
+A record holds plain values only: kind (Hit or Tick), frame number, the Target's `ObjectRefHandle` and form ID, Source class and form ID, amount, Blocked Damage, flags, position, limb, damage type, health before. It is pushed under a mutex and drained once a frame on the game thread. Records whose Target handle no longer resolves are dropped.
+
+## From records to Damage Numbers
+
+All on the game thread, in this order.
+
+### Filters ([01](issues/01-v1-behavior-and-options.md), [07](issues/07-dot-tick-grouping.md))
+
+- `bEnabled` off: drop everything (numbers already shown finish).
+- **Sources** (`sSources`): `player` shows class `player`; `allies` shows `player` and `ally`; `everyone` shows all four classes, `none` included.
+- **Ticks** need `bDamageOverTime`.
+- **The Target** is never the player. Friendly and neutral Targets show.
+- **Dead before:** a Target whose health before was already ≤ 0 shows nothing. The Hit or Tick that kills it still shows.
+- **Zero:** a Hit with `healthDamage` 0 shows nothing.
+
+### Merging pellets ([01](issues/01-v1-behavior-and-options.md), [03](issues/03-hook-and-hit-data-on-vr.md))
+
+With `bMergePellets` (on), Hits of the same Source on the same Target in the same frame form one Damage Number: a shotgun blast reads as one. Separate shots are at least 2 frames apart, so there is no time window.
+
+- The value is the sum of `healthDamage`, and Blocked Damage the sum of the Blocked Damage.
+- Crit and sneak apply if any of its Hits had them. The body part is that of the Hit with the most damage.
+- "Dead before" is judged once, on the health before its first Hit.
+
+### Tick streams ([07](issues/07-dot-tick-grouping.md))
+
+Ticks gather into a **stream** keyed by Target and Source.
+
+- A stream shows a Damage Number every `fDotInterval` (1.0 s) of game time, the first 1 s after its first Tick. Each shows the whole points gathered, rounded down; the fraction carries over. An interval that gathers less than 1 shows nothing and keeps gathering.
+- A stream ends after `fDotIdle` (0.25 s) of game time with no Tick. What it gathered since its last number is rounded to the nearest whole number and shown if that is at least 1, else dropped. A burn shorter than one interval shows its total this way.
+- When a Tick kills the Target (health after ≤ 0), the stream shows what it gathered at once, at least 1.
+- A stream whose Target unloads is dropped silently. A save load or a new game clears every stream.
+
+### The value ([01](issues/01-v1-behavior-and-options.md))
+
+A Hit's number is its value rounded to a whole number; a value above 0 and below 1 shows `1`. Overkill is kept. A stream's numbers follow the rules above.
+
+### Line of sight and distance ([01](issues/01-v1-behavior-and-options.md))
+
+Checked once, when a number spawns; a number that fails spawns nothing, and a stream's amount is discarded, not carried.
+
+- **Distance:** the spawn point is within `fMaxDistance` meters of the HMD (70 game units a meter).
+- **Line of sight** (`bLineOfSight`, on): the player can see the Target. The test is a spec check.
+
+## Look and motion ([05](issues/05-look-and-motion.md))
+
+### Spawn point
+
+- **A Hit:** at `impactData.location` (the anchor `hit`). An explosion's location is (0,0,0), so it falls back to the Target's torso.
+- **With `sAnchor` = `head`:** above the Target's head, for every Hit.
+- **A stream's numbers:** at the torso fallback, or above the head with the anchor, taken fresh for each number ([07](issues/07-dot-tick-grouping.md)).
+- **The torso:** the center of the Target's 3D world bound. **Above the head:** the Target's head node, else the top of its world bound (a spec check).
+- **Lift:** each spawn point moves `fLiftCm` (11 cm, 8 game units) toward the HMD, so a number at the hit does not clip into the Target.
+
+### Motion
+
+- At spawn, a direction is picked at random in the plane facing the HMD, between 190° and 350° (0° right, 90° up): **the lower half**. The number is fixed in the world from then on and never follows the Target.
+- The drift would cover 1.6° of view seen from the HMD at spawn (`distance × tan(1.6°)` game units, times `fDriftScale`), eased out: `eased = 1 − (1 − t / 8.96 s)^2.5`. A number lives 1.6 s, so it covers about 0.6° and nearly hovers.
+- **Lifetime** `fLifetime` (1.6 s). The fade starts at 56% of it and reaches 0 at its end, through the color's alpha.
+- **The clock is game time:** numbers freeze while the game is paused or a menu stops time, and slow with slowed time.
+- No pop-in or scale animation. Kills get no special style.
+
+### Text and size
+
+- Text with `render::PrimitiveDraw::addBillboardText`, the framework's font (Roboto Medium). A capital is `distance × 0.0056 × size` high, a constant angular size, so numbers stay readable far away.
+- `size = 2 × fTextScale × (1 + fSizeGrowth × log10(max(1, value)))`, then `× fCritSizeBoost` (1.15) for a crit, capped at `fMaxSize × fTextScale` (2.2). The framework's billboard size cannot go below 1.
+- `bSizeByDamage` off sets `fSizeGrowth` to 0.
+- **Drop shadow:** each text is first drawn as a black copy at 85% opacity (times the text's own alpha), offset right and down by 10% of its capital height. It is done in the mod; the framework needs no change.
+
+### Tags and Blocked Damage
+
+- **Text Tags** go one line under the number, at 0.55× its size, in its color:
+  - `bTagCritSneak`: `CRIT`, `SNEAK`;
+  - `bTagBodyPart`: the body part, without its side (`ARM`, not `LEFT ARM`); none for explosions or Ticks.
+- The body part's name is the game's own name for the part hit, as VATS shows it, from the Target's race, localized. How to get it and drop the side in every language is a spec check.
+- **Blocked Damage** (`bBlockedDamage`, off): its rounded value at 0.6× the number's size, right of the number and slightly lower, in `cBlocked`. A value below 1 is not shown.
+
+### Color
+
+Precedence: crit > sneak > damage type > `cNormal`.
+
+- With `bColorCritSneak` (on), a crit is `cCrit` and a sneak attack `cSneak`.
+- With `bColorByDamageType` (off), a Hit takes its damage type's color.
+- Ticks are always `cNormal`, with no Tags: the hook does not know their type.
+
+| Key | Default |
+|---|---|
+| `cNormal` | `#FFFFFF` |
+| `cCrit` | `#BE554B`, a muted brick red |
+| `cSneak` | `#E1CD96`, a muted pale gold |
+| `cBlocked` | `#A5A5A5` |
+| `cPhysical` | `#F5F2E8` |
+| `cEnergy` | `#55E7FF` |
+| `cFire` | `#FF713D` |
+| `cCryo` | `#8FD9FF` |
+| `cElectrical` | `#A879FF` |
+| `cRadiation` | `#C9FF43` |
+| `cPoison` | `#63E66B` |
+
+### Depth
+
+Drawn on top of the world by default. With `bHideBehindWorld`, numbers draw in an occluded layer (`PrimitiveDrawRenderer(name, order, true)`) instead. Both layers are statics, as the framework requires; the config picks the one published to.
+
+### Limits ([01](issues/01-v1-behavior-and-options.md), [05](issues/05-look-and-motion.md))
+
+- At most `iMaxPerTarget` (10) live numbers per Target and `iMaxTotal` (30) in all. Tick numbers count like any other.
+- When a new number would pass a limit, the oldest live numbers over it start an eviction fade of `fEvictionFade` (0.15 s) instead of vanishing. Evicting numbers no longer count.
+- The pool is cleared on a save load or a new game (`onGameSessionLoaded()`).
+
+## Config ([06](issues/06-config-surface-and-defaults.md))
+
+Every value is a live player option or a constant in code. Everything applies live: `loadConfigInternal()` reads the values, and nothing needs the game restarted.
+
+**Constants in code:** the drift direction (190°–350°), the easing (power 2.5), the travel time (8.96 s), the fade start (56% of the lifetime), the shadow (offset 10%, black at 85%), the Tag and Blocked Damage scales and offsets.
+
+**The main section is `[General]`**, not the mod's name: `Config.cpp`'s `DEFAULT_SECTION` becomes `"General"`, and the repo's CLAUDE.md line saying it must match `NAME` changes with it. `iVersion` stays 1. A string choice is a lowercase word.
+
+| Section | Key | Default | Range | Meaning |
+|---|---|---|---|---|
+| General | `bEnabled` | `true` | | Off stops new numbers |
+| | `sSources` | `"player"` | `player`, `allies`, `everyone` | Whose damage shows |
+| | `bDamageOverTime` | `true` | | Ticks get numbers |
+| | `bBlockedDamage` | `false` | | |
+| | `bLineOfSight` | `true` | | Hide numbers on Targets the player can't see |
+| | `bHideBehindWorld` | `false` | | The occluded layer |
+| | `fMaxDistance` | `60.0` | 10–200 | Meters from the HMD |
+| Look | `fTextScale` | `1.0` | 0.5–2.0 | Scales the base size and the cap |
+| | `bSizeByDamage` | `true` | | The log curve |
+| | `sAnchor` | `"hit"` | `hit`, `head` | |
+| | `bTagCritSneak` | `false` | | |
+| | `bTagBodyPart` | `false` | | |
+| | `bColorCritSneak` | `true` | | |
+| | `bColorByDamageType` | `false` | | |
+| | `fLifetime` | `1.6` | 0.5–5 | Seconds |
+| | `fDriftScale` | `1.0` | 0–3 | 0 hovers |
+| Colors | `cNormal` ... `cPoison` | [Color](#color) | | `{ rgb = [r, g, b] }`, no alpha |
+| Advanced | `iMaxPerTarget` | `10` | 1–30 | |
+| | `iMaxTotal` | `30` | 5–100 | |
+| | `bMergePellets` | `true` | | |
+| | `fDotInterval` | `1.0` | 0.25–3 | Seconds |
+| | `fDotIdle` | `0.25` | 0.1–1.0 | Seconds |
+| | `fEvictionFade` | `0.15` | 0–0.5 | Seconds |
+| | `fLiftCm` | `11.0` | 0–50 | cm toward the HMD |
+| | `fSizeGrowth` | `0.15` | 0–1 | Per tenfold damage |
+| | `fCritSizeBoost` | `1.15` | 1–2 | |
+| | `fMaxSize` | `2.2` | 1–5 | Before `fTextScale` |
+
+The shipped file keeps the framework's `[Debug]` section as it is.
+
+### Mods Config page
+
+`data/mod/ModsConfigFO4/Config/FloatingDamageVR/spec.json`, `applies` `live`, one page (the front page):
+
+1. The version line (`{clientState:modVersion}`).
+2. **About:** what the mod does, in a few lines. The `help` at the top gets one line too.
+3. **General**, **Look**, **Colors**: open sections, rows in the TOML's order.
+4. **Advanced**: folded shut.
+5. **Developer**: folded shut, as the template has it (log level, debug draw).
+
+- Conditions: `cCrit` and `cSneak` show only while `bColorCritSneak` is on, the seven type colors only while `bColorByDamageType` is on, `fDotInterval` and `fDotIdle` only while `bDamageOverTime` is on.
+- `sSources` and `sAnchor` are steppers with a `help` for each option.
+- Numbers are sliders with units (`m`, `s`, `cm`). Colors are `cf.color` rows with `"alpha": false`.
+- No Help section until there is a wiki URL.
+- pre-commit's `config-spec-check` keeps the page and the TOML in step.
+
+## devbench
+
+Per the framework's devbench README, keep the mod's tool current:
+
+- **The description** names what an agent would ask about: floating damage numbers, the capture, the pool.
+- **`state`:** live numbers (count, per Target), open streams, the queue's depth this frame, the config's Sources and enabled values.
+- A `spawn` action that places test numbers in front of the HMD (value, crit/sneak, Blocked Damage, Tag, count), as the [prototype](research/05-prototype/) had, is recommended for checking the look without a fight.
+
+## Docs
+
+- `CLAUDE.md`: the one-paragraph description of the mod, a row per component, the `[General]` main section.
+- `spec.json`'s `help` and About text.
+
+## Spec checks
+
+Checks to run during the build, in the game through devbench or in the headset. None is expected to change the design; one that does goes back to the user.
+
+**Capture**
+- A shotgun blast: are pellet events and their `HandleHealthDamage` calls interleaved or batched on the thread? The thread-local list handles both; confirm none leaks through as a Tick ([04](issues/04-damage-over-time.md)).
+- `percentBlocked` on a melee block: does Blocked Damage need it ([03](issues/03-hook-and-hit-data-on-vr.md))?
+- Radiation on NPCs: does it reach Health at all ([04](issues/04-damage-over-time.md))?
+- Ticks on a Target that died mid-effect: dropped by the dead-before rule ([04](issues/04-damage-over-time.md)).
+- An NPC-cast effect reports the NPC as Source ([04](issues/04-damage-over-time.md)).
+- A companion's thrown grenade or mine reports the companion; a companion recruited through dialogue has the teammate flag ([08](issues/08-ally-sources.md)).
+
+**Look**
+- **Line of sight:** which test, from the player or the HMD: the game's LOS check as kassent's `HasLOS`, or `CalculateLOSLocation` (a vfunc at flat 0x113, VR 0x115 by static check). Is it cheap enough once per number ([03](issues/03-hook-and-hit-data-on-vr.md))?
+- **Body part names:** `damageLimb` → the race's `BGSBodyPartData` entry → its VATS name, for a human, a creature and a robot; how the side is dropped in every language ([03](issues/03-hook-and-hit-data-on-vr.md)).
+- **The head anchor:** a head position for humans, creatures and robots ([03](issues/03-hook-and-hit-data-on-vr.md)).
+- **Game time:** which frame delta follows pause, menus and slowed time.
+- **Readability** against snow, fog and a bright sky; the damage-type palette in the headset ([05](issues/05-look-and-motion.md)).
+
+**Performance**
+- `F4CF_PERF_SCOPE` on the sink, the vtable patch and the draw producer, read through devbench `perf` with 30 numbers live and a Molotov's Ticks. The bar: under 0.1 ms a frame on the game thread ([map](map.md)).

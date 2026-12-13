@@ -67,7 +67,7 @@ Settled with the user while charting the map, 2026-12-13.
 **Sources and Targets**
 - An option picks the Sources:
   - the player only (the default)
-  - the player plus allies (companions, followers)
+  - the player plus allies (companions, followers: the game's player teammates; not settlers or allied factions); how they are told apart is [08](08-ally-sources.md)
   - everyone
 - The player covers everything the game attributes to the player, including thrown grenades and the player's mines. Workshop turrets are not the player; they count under "everyone".
 - Never on the player as Target.

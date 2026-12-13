@@ -6,6 +6,8 @@ Label: wayfinder:map
 
 An implementation-ready spec for v1 of Floating Damage VR, a public release, at `docs/tickets/floating-damage/spec.md`. It covers how Hits are caught, how a Damage Number looks and moves, and the config surface. It is handed to `/to-issues` for building. This map plans and builds nothing.
 
+**Reached** 2026-12-13: [spec.md](spec.md), written from the resolved tickets below.
+
 ## Notes
 
 - **Domain:** Cyberpunk 2077-style floating damage numbers for Fallout 4 VR, on FO4-CommonFramework. Use the terms in [GLOSSARY.md](../../../GLOSSARY.md): Hit, Damage Number, Tag, Target, Source, Blocked Damage.
@@ -26,6 +28,8 @@ An implementation-ready spec for v1 of Floating Damage VR, a public release, at 
     - `SkyrimVR\Analysis\gold\FloatingDamageNG_*`: the closest prior art for the look.
     - `F4VR\Analysis\bronze\F4SE_F4TF_DamageTweaks_RE_REFERENCE.md`.
   - The framework's `src/core/render/README.md`: `PrimitiveDraw` billboard and oriented text, occluded layers.
+- **Spec checks:** checks the spec carries for the build, not planning tickets. The tickets' own "left as spec checks" lists, plus:
+  - Performance: `F4CF_PERF_SCOPE` on the hooks and the draw producer, read through devbench with 30 Damage Numbers live and a Molotov's Ticks, against a bar the spec sets (for example, under 0.1 ms a frame on the game thread).
 
 ## Decisions so far
 
@@ -36,11 +40,11 @@ An implementation-ready spec for v1 of Floating Damage VR, a public release, at 
 - [Look and motion of a Damage Number](issues/05-look-and-motion.md): tuned in the headset. A drop shadow drawn in the mod, so the framework needs no change. A slow creep into the lower half that nearly hovers, 1.6 s. A nearly flat size (cap 2.2). Muted brick-red crits, pale-gold sneaks, and no style of its own for damage over time. Drawn on top, lifted 8 units.
 - [How are damage-over-time ticks gathered into Damage Numbers?](issues/07-dot-tick-grouping.md): Ticks gather by Target and Source into a stream that shows its whole points every 1 s of game time, carrying the fraction. It ends after 0.25 s without a Tick, flushing a rounded remainder; a killing Tick flushes at once. White, no Tags, at the explosion fallback spot, counted toward the limits.
 - [Config surface and defaults](issues/06-config-surface-and-defaults.md): an option or a constant, never TOML-only. Sections `[General]` (the main one), `[Look]`, `[Colors]`, `[Advanced]`; one Mods Config page with Advanced folded. Only motion direction, easing and the shadow stay constants. Text Tags are two switches, off; color by damage type is off; the distance limit is 60 m.
+- [How does v1 tell an ally Source?](issues/08-ally-sources.md): the teammate flag (`IsPlayerTeammate`, `niFlags` bit 26), the one `SetPlayerTeammate` sets, read in the hooks on the worker thread. A teammate's explosive reports the teammate; a workshop turret reports itself, so it counts only under "everyone".
 
 ## Not yet specified
 
-- How "allies" is detected (companions, followers, settlers) and how workshop turrets' Hits are attributed, once the hook data is known.
-- A performance check with the global limit of Damage Numbers live, at a realistic per-Target load.
+Nothing. The performance check is a spec check (Notes).
 
 ## Out of scope
 
