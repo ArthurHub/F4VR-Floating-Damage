@@ -10,5 +10,5 @@ Damage over time ticks every frame, at a fraction of a point each ([04](04-damag
 
 - What gathers ticks into one number: Target alone, or Target and Source, or the effect too (when the game lets the hook tell effects apart)?
 - When a number is shown: on a fixed interval, after a minimum amount gathers, when the effect ends, or as one live number that grows while it ticks.
-- How the result reads beside Hits: the dimmer style, its place on the Target, and whether it counts toward the per-Target and global limits.
+- Where the result sits on the Target, and whether it counts toward the per-Target and global limits. It has no style of its own ([05](05-look-and-motion.md)).
 - What happens to a remainder below 1 when the effect ends.

@@ -33,10 +33,10 @@ An implementation-ready spec for v1 of Floating Damage VR, a public release, at 
 - [What does the Modding-Reference design doc settle?](issues/02-reference-design-doc.md): mostly the capture plumbing (one call-site hook, queue to the game thread, a pool); its framework list and depth spike are answered by `f4cf::render`. Its `DamageFrame` is a truncated `RE::HitData` with field meanings its own source doesn't use. It conflicts with v1 on head tracking, pop-in, tick merging, color, eviction and sizing.
 - [Which hook gives exact per-Hit data on VR?](issues/03-hook-and-hit-data-on-vr.md): a `TESHitEvent` sink alone. It fires before the damage lands, and `healthDamage` is the true value, overkill and body-part multiplier included. Pellets merge by Source, Target and frame. Blocked Damage is the two resisted fields, and explosions have no position.
 - [How are damage-over-time ticks caught?](issues/04-damage-over-time.md): patch `Actor::HandleHealthDamage` (VR slot 0x112), which sees every health loss with its Source, and drop the call each Hit makes by matching it to the Hit sink on the same thread. Ticks come every frame, at fractions of a point, and both feeds run on worker threads.
+- [Look and motion of a Damage Number](issues/05-look-and-motion.md): tuned in the headset. A drop shadow drawn in the mod, so the framework needs no change. A slow creep into the lower half that nearly hovers, 1.6 s. A nearly flat size (cap 2.2). Muted brick-red crits, pale-gold sneaks, and no style of its own for damage over time. Drawn on top, lifted 8 units.
 
 ## Not yet specified
 
-- Framework changes the look may force: an SDF outline or shadow in the text shader, a depth bias so numbers clear the Target's own mesh. Clear once the look prototype has picked a mechanism.
 - How "allies" is detected (companions, followers, settlers) and how workshop turrets' Hits are attributed, once the hook data is known.
 - A performance check with the global limit of Damage Numbers live, at a realistic per-Target load.
 

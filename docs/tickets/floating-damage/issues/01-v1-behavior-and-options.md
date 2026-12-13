@@ -36,7 +36,7 @@ Settled with the user while charting the map, 2026-12-13.
 **Tags**
 - By default, crit and sneak change the style: a bigger number and its own color.
 - Text Tags are an option, shown as a small line under the number: `CRIT`, `SNEAK` and the body part.
-- The body part is the game's own name for the part hit, as VATS shows it, taken from the Target's race and localized. Every part is supported (head, arms, legs, a claw, an antenna). [03](03-hook-and-hit-data-on-vr.md) verifies the mapping from the hit data.
+- The body part is the game's own name for the part hit, as VATS shows it, taken from the Target's race and localized. Every part is supported (head, arms, legs, a claw, an antenna), without its side: `ARM`, not left or right ([05](05-look-and-motion.md)). [03](03-hook-and-hit-data-on-vr.md) verifies the mapping from the hit data.
 - No icons.
 
 **Color**
@@ -77,7 +77,7 @@ Settled with the user while charting the map, 2026-12-13.
 
 **Damage over time**
 - Fire, poison, bleed and radiation ticks get Damage Numbers. An option, on by default.
-- A dimmer style, and no merging. Superseded: ticks come every frame ([04](04-damage-over-time.md)), so how they gather into numbers is decided in [07](07-dot-tick-grouping.md).
+- A dimmer style, and no merging. Superseded: no style of its own ([05](05-look-and-motion.md)), and ticks come every frame ([04](04-damage-over-time.md)), so how they gather into numbers is decided in [07](07-dot-tick-grouping.md).
 
 **Kills**
 - No special styling.
@@ -90,7 +90,7 @@ Settled with the user while charting the map, 2026-12-13.
 
 **Drawing**
 - Drawn on top of the world by default. An option hides numbers behind world geometry.
-- An outline or shadow is required for readability; [05](05-look-and-motion.md) picks the mechanism.
+- An outline or shadow is required for readability: a drop shadow, picked in [05](05-look-and-motion.md).
 - Font: the framework's default, Roboto Medium.
 
 **Out of scope:** see the map.
