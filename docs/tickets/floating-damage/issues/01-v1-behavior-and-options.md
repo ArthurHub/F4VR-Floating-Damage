@@ -23,9 +23,9 @@ Settled with the user while charting the map, 2026-12-13.
 - Rounded to an integer. A Hit above 0 and below 1 shows 1, and a zero-damage Hit shows nothing.
 
 **Merging**
-- Hits from the same Source on the same Target within a short window add to the live Damage Number, whose value grows. This is so a shotgun blast reads as one number.
-- The first Hit shows at once; merging adds no display delay.
-- The window is tunable, around 50 ms, and 0 turns merging off. [03](03-hook-and-hit-data-on-vr.md) sets its value from measured pellet spread and automatic-fire spacing.
+- Hits from the same Source on the same Target in the same frame form one Damage Number. This is so a shotgun blast reads as one number.
+- [03](03-hook-and-hit-data-on-vr.md) measured the spacing: a blast's pellets all land in one frame, while separate shots are at least 2 frames apart. A time window would merge automatic fire.
+- An option turns merging off.
 - A merged number keeps the crit/sneak Tags if any of its Hits had them, and the body part of the Hit that did the most damage.
 
 **Blocked Damage**
