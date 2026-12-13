@@ -77,7 +77,7 @@ Settled with the user while charting the map, 2026-12-13.
 
 **Damage over time**
 - Fire, poison, bleed and radiation ticks get Damage Numbers. An option, on by default.
-- A dimmer style, and no merging. Superseded: no style of its own ([05](05-look-and-motion.md)), and ticks come every frame ([04](04-damage-over-time.md)), so how they gather into numbers is decided in [07](07-dot-tick-grouping.md).
+- A dimmer style, and no merging. Superseded: no style of its own ([05](05-look-and-motion.md)), and ticks come every frame ([04](04-damage-over-time.md)), so they gather into one number per Target and Source each second ([07](07-dot-tick-grouping.md)).
 
 **Kills**
 - No special styling.

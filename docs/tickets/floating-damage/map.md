@@ -34,6 +34,7 @@ An implementation-ready spec for v1 of Floating Damage VR, a public release, at 
 - [Which hook gives exact per-Hit data on VR?](issues/03-hook-and-hit-data-on-vr.md): a `TESHitEvent` sink alone. It fires before the damage lands, and `healthDamage` is the true value, overkill and body-part multiplier included. Pellets merge by Source, Target and frame. Blocked Damage is the two resisted fields, and explosions have no position.
 - [How are damage-over-time ticks caught?](issues/04-damage-over-time.md): patch `Actor::HandleHealthDamage` (VR slot 0x112), which sees every health loss with its Source, and drop the call each Hit makes by matching it to the Hit sink on the same thread. Ticks come every frame, at fractions of a point, and both feeds run on worker threads.
 - [Look and motion of a Damage Number](issues/05-look-and-motion.md): tuned in the headset. A drop shadow drawn in the mod, so the framework needs no change. A slow creep into the lower half that nearly hovers, 1.6 s. A nearly flat size (cap 2.2). Muted brick-red crits, pale-gold sneaks, and no style of its own for damage over time. Drawn on top, lifted 8 units.
+- [How are damage-over-time ticks gathered into Damage Numbers?](issues/07-dot-tick-grouping.md): Ticks gather by Target and Source into a stream that shows its whole points every 1 s of game time, carrying the fraction. It ends after 0.25 s without a Tick, flushing a rounded remainder; a killing Tick flushes at once. White, no Tags, at the explosion fallback spot, counted toward the limits.
 
 ## Not yet specified
 

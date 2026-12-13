@@ -8,8 +8,12 @@ Numbers that float in the world over an actor when it takes damage, so the playe
 One application of damage to a Target, as the game reports it. A shotgun blast can be several Hits.
 _Avoid_: Damage event, impact
 
+**Tick**:
+One frame's health damage to a Target from an effect over time (fire, poison, bleed). Never a Hit: the game reports no Hit for it.
+_Avoid_: DoT hit, damage tick event
+
 **Damage Number**:
-The floating label shown for one Hit: the damage dealt, drifting away from where it spawned and fading out.
+The floating label shown for one Hit, or for the Ticks one Source dealt one Target over an interval: the damage dealt, drifting away from where it spawned and fading out.
 _Avoid_: Popup, widget, floating text
 
 **Tag**:
