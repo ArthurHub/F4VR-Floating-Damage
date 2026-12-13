@@ -1,0 +1,47 @@
+# Floating Damage VR v1
+
+Label: wayfinder:map
+
+## Destination
+
+An implementation-ready spec for v1 of Floating Damage VR, a public release, at `docs/tickets/floating-damage/spec.md`. It covers how Hits are caught, how a Damage Number looks and moves, and the config surface. It is handed to `/to-issues` for building. This map plans and builds nothing.
+
+## Notes
+
+- **Domain:** Cyberpunk 2077-style floating damage numbers for Fallout 4 VR, on FO4-CommonFramework. Use the terms in [GLOSSARY.md](../../../GLOSSARY.md): Hit, Damage Number, Tag, Target, Source, Blocked Damage.
+- **Skills:**
+  - `f4vr-feature` for F4VR types, addresses and hooks.
+  - `re-lookup` before trusting a hook address.
+  - The devbench MCP tools to drive the running game; read the devbench notes in the user's global CLAUDE.md first.
+- **Git:** the user's global rules apply. No branches and no commits unless the user asks. Research findings are written under `docs/tickets/floating-damage/research/` in the working tree, not on a research branch.
+- **Reference material:**
+  - FO4-Cheats-Tools' damage readout (`C:\Stuff\GitHub\Mine\FO4-Cheats-Tools`):
+    - `src/areas/developer/debugviews/HitReadout.cpp`: the `TESHitEvent` sink and the VR label.
+    - `src/debugviews/HitLog.*`: merging and limb naming.
+    - `src/areas/developer/debugviews/DebugViewsQueries.cpp`: a devbench raw watch that dumps every hit.
+  - Damage Widgets (flat FO4, closed source) at `C:\Stuff\Fallout4\MO2 - TMR\mods\Damage Widgets`, for its option set and damage-type palette.
+  - In `C:\Stuff\GitHub\Mine\Modding-Reference`:
+    - `F4VR\knowledge-base\imgui_ui_overlay_v2_world_elements.md`: an unbuilt design doc for this mod.
+    - `Fallout4\Analysis\gold\FloatingDamage_*`: kassent's flat mod.
+    - `SkyrimVR\Analysis\gold\FloatingDamageNG_*`: the closest prior art for the look.
+    - `F4VR\Analysis\bronze\F4SE_F4TF_DamageTweaks_RE_REFERENCE.md`.
+  - The framework's `src/core/render/README.md`: `PrimitiveDraw` billboard and oriented text, occluded layers.
+
+## Decisions so far
+
+- [v1 behavior and options](issues/01-v1-behavior-and-options.md): a slow random drift in the view plane plus a fade. Shows health damage after resistances, with pellets merged into the live number. Options for Tags, colors, size, anchor, Blocked Damage, Sources, damage over time, line of sight, limits and occlusion. The killing Hit shows. Game time, Roboto, outline required.
+- [What does the Modding-Reference design doc settle?](issues/02-reference-design-doc.md): mostly the capture plumbing (one call-site hook, queue to the game thread, a pool); its framework list and depth spike are answered by `f4cf::render`. Its `DamageFrame` is a truncated `RE::HitData` with field meanings its own source doesn't use. It conflicts with v1 on head tracking, pop-in, tick merging, color, eviction and sizing.
+
+## Not yet specified
+
+- Framework changes the look may force: an SDF outline or shadow in the text shader, a depth bias so numbers clear the Target's own mesh. Clear once the look prototype has picked a mechanism.
+- How "allies" is detected (companions, followers, settlers) and how workshop turrets' Hits are attributed, once the hook data is known.
+- A performance check with the global limit of Damage Numbers live, at a realistic per-Target load.
+
+## Out of scope
+
+- Flat Fallout 4: the framework's world text renderer is VR-only.
+- Health bars.
+- Damage taken by the player.
+- Icons on Damage Numbers (they need art).
+- A per-damage-type split mode (one Damage Number per type in a Hit).
