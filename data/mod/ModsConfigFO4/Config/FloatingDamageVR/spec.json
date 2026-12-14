@@ -2,7 +2,7 @@
   "minSchemaVersion": 1,
   "modName": "FloatingDamageVR",
   "displayName": "Floating Damage VR",
-  "help": "TODO: what Floating Damage VR is, in one line.",
+  "help": "Damage numbers that float in the world where your hits land.",
   "category": "VR",
   "specVersion": 1,
   "f4sePluginRequirements": ["FloatingDamageVR"],
@@ -28,7 +28,381 @@
       "content": [
         {
           "type": "text",
-          "text": "TODO: what Floating Damage VR does, in a few lines."
+          "text": "When you damage an enemy, a small number floats up where the hit landed: the health it lost. Crits and sneak attacks change its color, and fire, poison and bleeding show a number about every second. Choose whose damage shows and how the numbers look below; every change applies at once."
+        }
+      ]
+    },
+    { "type": "spacer" },
+    {
+      "type": "section",
+      "text": "General",
+      "content": [
+        {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Show damage numbers",
+          "help": "Off, no new numbers show; the ones already shown finish.",
+          "default": true,
+          "storage": { "path": ["General", "bEnabled"] }
+        },
+        {
+          "type": "stepper",
+          "valueType": "string",
+          "text": "Whose damage",
+          "help": "Whose damage shows numbers.",
+          "default": "player",
+          "valueOptions": {
+            "options": [
+              { "value": "player", "text": "Yours", "help": "Only the damage you deal, your grenades and mines included." },
+              { "value": "allies", "text": "Yours and allies'", "help": "Yours, and your companions' and other followers'." },
+              { "value": "everyone", "text": "Everyone's", "help": "All damage to anyone but you, from enemies, turrets and hazards too." }
+            ]
+          },
+          "storage": { "path": ["General", "sSources"] }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Damage over time",
+          "help": "Fire, poison and bleeding show a number about every second.",
+          "default": true,
+          "storage": { "path": ["General", "bDamageOverTime"] }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Blocked damage",
+          "help": "The damage armor and resistances absorbed, small, beside the number.",
+          "default": false,
+          "storage": { "path": ["General", "bBlockedDamage"] }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Only targets you can see",
+          "help": "Shows no numbers on targets out of your sight.",
+          "default": true,
+          "storage": { "path": ["General", "bLineOfSight"] }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Hide behind the world",
+          "help": "Walls and objects hide the numbers behind them. Off, they draw on top of everything.",
+          "default": false,
+          "storage": { "path": ["General", "bHideBehindWorld"] }
+        },
+        {
+          "type": "slider",
+          "valueType": "float",
+          "text": "Max distance",
+          "help": "Shows no numbers farther away than this.",
+          "default": 60.0,
+          "valueOptions": { "min": 10.0, "max": 200.0, "step": 5.0 },
+          "display": { "decimals": 0, "unit": "m" },
+          "storage": { "path": ["General", "fMaxDistance"] }
+        }
+      ]
+    },
+    { "type": "spacer" },
+    {
+      "type": "section",
+      "text": "Look",
+      "content": [
+        {
+          "type": "slider",
+          "valueType": "float",
+          "text": "Text size",
+          "help": "The size of the numbers. They keep their size on screen at any distance.",
+          "default": 1.0,
+          "valueOptions": { "min": 0.5, "max": 2.0, "step": 0.05 },
+          "display": { "decimals": 2 },
+          "storage": { "path": ["Look", "fTextScale"] }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Size by damage",
+          "help": "Bigger hits show bigger numbers, up to the max size in Advanced.",
+          "default": true,
+          "storage": { "path": ["Look", "bSizeByDamage"] }
+        },
+        {
+          "type": "stepper",
+          "valueType": "string",
+          "text": "Number position",
+          "help": "Where a hit's number appears.",
+          "default": "hit",
+          "valueOptions": {
+            "options": [
+              { "value": "hit", "text": "Where it hit", "help": "At the spot the hit landed." },
+              { "value": "head", "text": "Above the head", "help": "Above the target's head, for every hit." }
+            ]
+          },
+          "storage": { "path": ["Look", "sAnchor"] }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Crit and sneak tags",
+          "help": "CRIT or SNEAK under the number.",
+          "default": false,
+          "storage": { "path": ["Look", "bTagCritSneak"] }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Body part tag",
+          "help": "The body part hit under the number: HEAD, ARM, LEG.",
+          "default": false,
+          "storage": { "path": ["Look", "bTagBodyPart"] }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Color crits and sneak attacks",
+          "help": "Crits and sneak attacks get their own colors, set in Colors.",
+          "default": true,
+          "storage": { "path": ["Look", "bColorCritSneak"] }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Color by damage type",
+          "help": "A hit takes its damage type's color: energy, fire, cryo, and the others in Colors.",
+          "default": false,
+          "storage": { "path": ["Look", "bColorByDamageType"] }
+        },
+        {
+          "type": "slider",
+          "valueType": "float",
+          "text": "Lifetime",
+          "help": "How long a number stays. It fades out over the last part.",
+          "default": 1.6,
+          "valueOptions": { "min": 0.5, "max": 5.0, "step": 0.1 },
+          "display": { "decimals": 1, "unit": "s" },
+          "storage": { "path": ["Look", "fLifetime"] }
+        },
+        {
+          "type": "slider",
+          "valueType": "float",
+          "text": "Drift",
+          "help": "How far a number drifts while it shows. 0 keeps it in place.",
+          "default": 1.0,
+          "valueOptions": { "min": 0.0, "max": 3.0, "step": 0.1 },
+          "display": { "decimals": 1 },
+          "storage": { "path": ["Look", "fDriftScale"] }
+        }
+      ]
+    },
+    { "type": "spacer" },
+    {
+      "type": "section",
+      "text": "Colors",
+      "content": [
+        {
+          "type": "cf.color",
+          "text": "Normal",
+          "help": "The color of a number with no other color.",
+          "default": { "rgb": [255, 255, 255] },
+          "valueOptions": { "alpha": false },
+          "storage": { "path": ["Colors", "cNormal"] }
+        },
+        {
+          "type": "cf.color",
+          "text": "Crit",
+          "help": "The color of a critical hit's number.",
+          "default": { "rgb": [190, 85, 75] },
+          "valueOptions": { "alpha": false },
+          "visibleWhen": { "setting": "bColorCritSneak:Look", "equals": true },
+          "storage": { "path": ["Colors", "cCrit"] }
+        },
+        {
+          "type": "cf.color",
+          "text": "Sneak attack",
+          "help": "The color of a sneak attack's number.",
+          "default": { "rgb": [225, 205, 150] },
+          "valueOptions": { "alpha": false },
+          "visibleWhen": { "setting": "bColorCritSneak:Look", "equals": true },
+          "storage": { "path": ["Colors", "cSneak"] }
+        },
+        {
+          "type": "cf.color",
+          "text": "Blocked damage",
+          "help": "The color of the blocked damage beside a number.",
+          "default": { "rgb": [165, 165, 165] },
+          "valueOptions": { "alpha": false },
+          "storage": { "path": ["Colors", "cBlocked"] }
+        },
+        {
+          "type": "cf.color",
+          "text": "Physical",
+          "help": "Bullets, blades and blunt hits.",
+          "default": { "rgb": [245, 242, 232] },
+          "valueOptions": { "alpha": false },
+          "visibleWhen": { "setting": "bColorByDamageType:Look", "equals": true },
+          "storage": { "path": ["Colors", "cPhysical"] }
+        },
+        {
+          "type": "cf.color",
+          "text": "Energy",
+          "help": "Laser and plasma weapons.",
+          "default": { "rgb": [85, 231, 255] },
+          "valueOptions": { "alpha": false },
+          "visibleWhen": { "setting": "bColorByDamageType:Look", "equals": true },
+          "storage": { "path": ["Colors", "cEnergy"] }
+        },
+        {
+          "type": "cf.color",
+          "text": "Fire",
+          "help": "Flamers, incendiary ammo and Molotovs.",
+          "default": { "rgb": [255, 113, 61] },
+          "valueOptions": { "alpha": false },
+          "visibleWhen": { "setting": "bColorByDamageType:Look", "equals": true },
+          "storage": { "path": ["Colors", "cFire"] }
+        },
+        {
+          "type": "cf.color",
+          "text": "Cryo",
+          "help": "The cryolator and cryo mines.",
+          "default": { "rgb": [143, 217, 255] },
+          "valueOptions": { "alpha": false },
+          "visibleWhen": { "setting": "bColorByDamageType:Look", "equals": true },
+          "storage": { "path": ["Colors", "cCryo"] }
+        },
+        {
+          "type": "cf.color",
+          "text": "Electrical",
+          "help": "Shock and electrical damage.",
+          "default": { "rgb": [168, 121, 255] },
+          "valueOptions": { "alpha": false },
+          "visibleWhen": { "setting": "bColorByDamageType:Look", "equals": true },
+          "storage": { "path": ["Colors", "cElectrical"] }
+        },
+        {
+          "type": "cf.color",
+          "text": "Radiation",
+          "help": "Gamma guns and radiation damage.",
+          "default": { "rgb": [201, 255, 67] },
+          "valueOptions": { "alpha": false },
+          "visibleWhen": { "setting": "bColorByDamageType:Look", "equals": true },
+          "storage": { "path": ["Colors", "cRadiation"] }
+        },
+        {
+          "type": "cf.color",
+          "text": "Poison",
+          "help": "Poisoned blades and poison damage.",
+          "default": { "rgb": [99, 230, 107] },
+          "valueOptions": { "alpha": false },
+          "visibleWhen": { "setting": "bColorByDamageType:Look", "equals": true },
+          "storage": { "path": ["Colors", "cPoison"] }
+        }
+      ]
+    },
+    { "type": "spacer" },
+    {
+      "type": "section",
+      "text": "Advanced",
+      "isCollapsible": true,
+      "collapsed": true,
+      "content": [
+        {
+          "type": "slider",
+          "valueType": "int",
+          "text": "Max numbers per target",
+          "help": "The most numbers shown at once on one target. The oldest fade out first.",
+          "default": 10,
+          "valueOptions": { "min": 1, "max": 30, "step": 1 },
+          "storage": { "path": ["Advanced", "iMaxPerTarget"] }
+        },
+        {
+          "type": "slider",
+          "valueType": "int",
+          "text": "Max numbers in all",
+          "help": "The most numbers shown at once. The oldest fade out first.",
+          "default": 30,
+          "valueOptions": { "min": 5, "max": 100, "step": 1 },
+          "storage": { "path": ["Advanced", "iMaxTotal"] }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Merge pellets",
+          "help": "The pellets of one shotgun blast show as one number.",
+          "default": true,
+          "storage": { "path": ["Advanced", "bMergePellets"] }
+        },
+        {
+          "type": "slider",
+          "valueType": "float",
+          "text": "Damage over time interval",
+          "help": "Time between the numbers of fire, poison or bleeding on a target.",
+          "default": 1.0,
+          "valueOptions": { "min": 0.25, "max": 3.0, "step": 0.05 },
+          "display": { "decimals": 2, "unit": "s" },
+          "visibleWhen": { "setting": "bDamageOverTime:General", "equals": true },
+          "storage": { "path": ["Advanced", "fDotInterval"] }
+        },
+        {
+          "type": "slider",
+          "valueType": "float",
+          "text": "Damage over time end",
+          "help": "Time without damage that ends a burn or poisoning and shows what it gathered.",
+          "default": 0.25,
+          "valueOptions": { "min": 0.1, "max": 1.0, "step": 0.05 },
+          "display": { "decimals": 2, "unit": "s" },
+          "visibleWhen": { "setting": "bDamageOverTime:General", "equals": true },
+          "storage": { "path": ["Advanced", "fDotIdle"] }
+        },
+        {
+          "type": "slider",
+          "valueType": "float",
+          "text": "Push-out fade",
+          "help": "How fast an old number fades when a limit pushes it out.",
+          "default": 0.15,
+          "valueOptions": { "min": 0.0, "max": 0.5, "step": 0.05 },
+          "display": { "decimals": 2, "unit": "s" },
+          "storage": { "path": ["Advanced", "fEvictionFade"] }
+        },
+        {
+          "type": "slider",
+          "valueType": "float",
+          "text": "Lift toward you",
+          "help": "How far a number starts toward you from the hit, so it doesn't sink into the target.",
+          "default": 11.0,
+          "valueOptions": { "min": 0.0, "max": 50.0, "step": 1.0 },
+          "display": { "decimals": 0, "unit": "cm" },
+          "storage": { "path": ["Advanced", "fLiftCm"] }
+        },
+        {
+          "type": "slider",
+          "valueType": "float",
+          "text": "Size growth",
+          "help": "With Size by damage: how much bigger a number gets for each tenfold damage.",
+          "default": 0.15,
+          "valueOptions": { "min": 0.0, "max": 1.0, "step": 0.05 },
+          "display": { "decimals": 2 },
+          "storage": { "path": ["Advanced", "fSizeGrowth"] }
+        },
+        {
+          "type": "slider",
+          "valueType": "float",
+          "text": "Crit size boost",
+          "help": "A crit's number is this much bigger, up to the max size.",
+          "default": 1.15,
+          "valueOptions": { "min": 1.0, "max": 2.0, "step": 0.05 },
+          "display": { "decimals": 2 },
+          "storage": { "path": ["Advanced", "fCritSizeBoost"] }
+        },
+        {
+          "type": "slider",
+          "valueType": "float",
+          "text": "Max size",
+          "help": "The largest a number gets, before Text size.",
+          "default": 2.2,
+          "valueOptions": { "min": 1.0, "max": 5.0, "step": 0.1 },
+          "display": { "decimals": 1 },
+          "storage": { "path": ["Advanced", "fMaxSize"] }
         }
       ]
     },

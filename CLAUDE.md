@@ -49,7 +49,7 @@ Behavior in the game is tested by hand, in the game.
 
 | Component  | Files                                                 | Responsibility                                                                    |
 | ---------- | ----------------------------------------------------- | --------------------------------------------------------------------------------- |
-| **FloatingDamageVR**  | [src/FloatingDamageVR.h](src/FloatingDamageVR.h) / [.cpp](src/FloatingDamageVR.cpp)    | The mod class, the F4SE entry points, the devbench tool's description |
+| **FloatingDamageVR**  | [src/FloatingDamageVR.h](src/FloatingDamageVR.h) / [.cpp](src/FloatingDamageVR.cpp)    | The mod class, the F4SE entry points, the devbench tool's description and `state` (the config values as the mod read them) |
 | **Config** | [src/Config.h](src/Config.h) / [.cpp](src/Config.cpp) | The mod's TOML config through `ConfigBase` (global `g_config`), reloaded live      |
 
 TODO: add a row for each component as the mod grows.
@@ -58,7 +58,8 @@ TODO: add a row for each component as the mod grows.
 
 [data/config/FloatingDamageVR.toml](data/config/FloatingDamageVR.toml) is the shipped config. It is embedded in the DLL (resource `IDR_CONFIG`) and written on first run to `%USERPROFILE%\Documents\My Games\Fallout4VR\Mods_Config\FloatingDamageVR\FloatingDamageVR.toml`.
 
-- The main section is `[FloatingDamageVR]`: it must match `NAME` in `CMakeLists.txt`, which the config reads as both the file name and the default section.
+- The main section is `[General]`, not the mod's `NAME` (which names the file only): `Config::DEFAULT_SECTION`, which `onModLoaded()` also hands to devbench as its config actions' default section. Then `[Look]`, `[Colors]` and `[Advanced]`, in the order of the Mods Config page, and the framework's `[Debug]`.
+- String choices (`sSources`, `sAnchor`) are lowercase words read into enums (`ShownSources`, `NumberAnchor`); an unknown word is the default. Numbers are clamped to their Mods Config slider's range. Colors are `c` keys, `{ rgb = [r, g, b] }`, read with `getColorValue`, no alpha. `sizeGrowth` holds the effective value: 0 while `bSizeByDamage` is off.
 - `[Debug]` holds the framework's keys (log level and pattern, flow flags, data dumps, debug draw): [debug-config.md](external/FO4-CommonFramework/docs/debug-config.md).
 - To add a value: a member in `Config.h`, a read in `Config::loadConfigInternal()` (`config[SECTION]["key"].value_or(default)`, the default for a key that is missing or of another type), and the key in the shipped file. Write a float with a decimal point (`1.0`), a string in quotes, and a Windows path in single quotes (`'Textures\FloatingDamageVR\icon.dds'`), where a backslash is not an escape.
 - The file is watched and reloaded on change, applied at the start of the next frame, and `loadConfigInternal()` only reads values (an override loads on its setter's thread). Anything that calls into the engine goes in a `subscribeForConfigChangedEvent` callback, which runs on the game thread before the next frame, or in `onFrameUpdate()`.

@@ -1,17 +1,107 @@
-[FloatingDamageVR]
+[General]
 #
 # ---------------
 # Live Reload:
 # Any change to the file while the game is running will be detected and applied immediately.
-# Useful to modify advanced settings and seeing the effects without restarting the game.
+# Every value here applies live: nothing needs the game restarted.
+# The same settings are in the Mods Config FO4 VR menu, on Floating Damage VR's page.
 #
-# -------------------------------------
-# Input Binding and Activation Spheres:
-# A controller binding is a 'k' key: { hand = "offhand", type = "tap", button = "grip" }, with an optional
-# duration (seconds), suppress (true/false) and modifier = { hand = "offhand", button = "grip" }.
-# A thumbstick push is { hand = "primary", type = "axis", direction = "up" }; { type = "none" } turns it off.
-# Guide: https://github.com/ArthurHub/FO4-CommonFramework/blob/main/docs/input-binding.md
-# A Windows path goes in single quotes, where a backslash is just a backslash: 'Textures\FloatingDamageVR\icon.dds'.
+
+# Show new damage numbers. Off, the numbers already shown finish.
+bEnabled = true
+
+# Whose damage shows: "player" (yours), "allies" (yours and your companions'), "everyone" (all damage).
+sSources = "player"
+
+# Damage over time (fire, poison, bleed) shows as a number about every second.
+bDamageOverTime = true
+
+# The damage armor and resistances absorbed, small, beside the number.
+bBlockedDamage = false
+
+# Show numbers only on targets you can see.
+bLineOfSight = true
+
+# Hide numbers behind walls and objects, instead of drawing them on top of the world.
+bHideBehindWorld = false
+
+# Show numbers only within this many meters of you (10 - 200).
+fMaxDistance = 60.0
+
+
+[Look]
+
+# The size of the numbers (0.5 - 2.0).
+fTextScale = 1.0
+
+# Bigger hits show bigger numbers (fSizeGrowth and fMaxSize in [Advanced]).
+bSizeByDamage = true
+
+# Where a hit's number appears: "hit" (where it landed), "head" (above the target's head).
+sAnchor = "hit"
+
+# Text tags under the number: CRIT and SNEAK, and the body part hit.
+bTagCritSneak = false
+bTagBodyPart = false
+
+# Color crits with cCrit and sneak attacks with cSneak.
+bColorCritSneak = true
+
+# Color a hit by its damage type (cPhysical ... cPoison).
+bColorByDamageType = false
+
+# Seconds a number stays (0.5 - 5.0); it fades out over the last part.
+fLifetime = 1.6
+
+# How far a number drifts while it shows (0 - 3); 0 hovers in place.
+fDriftScale = 1.0
+
+
+[Colors]
+# A color is { rgb = [red, green, blue] }, each 0 - 255; no alpha, the fade owns it.
+
+cNormal = { rgb = [255, 255, 255] }
+cCrit = { rgb = [190, 85, 75] }
+cSneak = { rgb = [225, 205, 150] }
+cBlocked = { rgb = [165, 165, 165] }
+
+# With bColorByDamageType.
+cPhysical = { rgb = [245, 242, 232] }
+cEnergy = { rgb = [85, 231, 255] }
+cFire = { rgb = [255, 113, 61] }
+cCryo = { rgb = [143, 217, 255] }
+cElectrical = { rgb = [168, 121, 255] }
+cRadiation = { rgb = [201, 255, 67] }
+cPoison = { rgb = [99, 230, 107] }
+
+
+[Advanced]
+
+# The most numbers shown at once on one target (1 - 30) and in all (5 - 100); the oldest fade out first.
+iMaxPerTarget = 10
+iMaxTotal = 30
+
+# The pellets of one shotgun blast show as one number.
+bMergePellets = true
+
+# Damage over time: seconds between its numbers (0.25 - 3.0), and seconds without damage that end it (0.1 - 1.0).
+fDotInterval = 1.0
+fDotIdle = 0.25
+
+# Seconds an old number takes to fade out when a limit pushes it out (0 - 0.5).
+fEvictionFade = 0.15
+
+# How far a number starts toward you from where the hit landed, in cm (0 - 50), so it doesn't sink into the target.
+fLiftCm = 11.0
+
+# With bSizeByDamage: the size added per tenfold damage (0 - 1).
+fSizeGrowth = 0.15
+
+# A crit's size multiplier (1 - 2).
+fCritSizeBoost = 1.15
+
+# The largest size, before fTextScale (1 - 5).
+fMaxSize = 2.2
 
 
 [Debug]

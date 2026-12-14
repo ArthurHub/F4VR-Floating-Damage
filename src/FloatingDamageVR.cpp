@@ -7,6 +7,43 @@
 // F4SE's entry points, which hand its calls to the mod: the framework sets up logging and the config, then calls onModLoaded
 F4CF_PLUGIN_EXPORTS()
 
+namespace
+{
+    using namespace floating_damage;
+
+    /**
+     * The config values the mod's devbench state shows, as the members hold them after the last load, so an agent sees
+     * what the mod read, not only what the file says.
+     */
+    struct ConfigState
+    {
+        bool enabled = false;
+        ShownSources sources = ShownSources::Player;
+        NumberAnchor anchor = NumberAnchor::Hit;
+        float sizeGrowth = 0.0f;
+    };
+
+    /**
+     * The config's word for a choice, as the shipped file writes it.
+     */
+    const char* toWord(const ShownSources sources)
+    {
+        switch (sources) {
+        case ShownSources::Allies:
+            return "allies";
+        case ShownSources::Everyone:
+            return "everyone";
+        default:
+            return "player";
+        }
+    }
+
+    const char* toWord(const NumberAnchor anchor)
+    {
+        return anchor == NumberAnchor::Head ? "head" : "hit";
+    }
+}
+
 namespace floating_damage
 {
     /**
@@ -17,6 +54,17 @@ namespace floating_damage
     {
         // an agent picks the mod's tool by this line, so name the features someone would ask about
         devbench::setToolDescription("FloatingDamageVR: TODO what the mod does");
+        // the config's main section is [General], not the mod's name, which devbench's config actions default to
+        devbench::setDefaultConfigSection(Config::DEFAULT_SECTION);
+        devbench::setStateProvider<ConfigState>(
+            "config: enabled, sources and anchor (the words of sSources and sAnchor), sizeGrowth (effective, 0 with bSizeByDamage off), as the mod read them",
+            [](ConfigState& state) {
+                state = { g_config.enabled, g_config.sources, g_config.anchor, g_config.sizeGrowth };
+            },
+            [](const ConfigState& state) -> nlohmann::json {
+                return { { "config",
+                    { { "enabled", state.enabled }, { "sources", toWord(state.sources) }, { "anchor", toWord(state.anchor) }, { "sizeGrowth", state.sizeGrowth } } } };
+            });
     }
 
     /**

@@ -3,18 +3,95 @@
 #include "Resources.h"
 #include "core/common/CommonUtils.h"
 #include "core/config/ConfigBase.h"
+#include "core/render/Color.h"
 
 namespace floating_damage
 {
     /**
+     * Whose damage shows (sSources): the player's alone, the player's and the allies', or every Source's, no Source included.
+     */
+    enum class ShownSources : std::uint8_t
+    {
+        Player,
+        Allies,
+        Everyone
+    };
+
+    /**
+     * Where a Hit's Damage Number spawns (sAnchor): at the impact, or above the Target's head.
+     */
+    enum class NumberAnchor : std::uint8_t
+    {
+        Hit,
+        Head
+    };
+
+    /**
      * The mod's config: data/config/FloatingDamageVR.toml, embedded as the default and reloaded live from the user's copy.
+     * The members are read on the game thread, where the framework applies every load.
      */
     class Config : public ConfigBase
     {
     public:
+        // the main section, not the mod's name; devbench's config actions default to it too
+        static constexpr auto DEFAULT_SECTION = "General";
+
         Config()
             : ConfigBase(Version::PROJECT, IDR_CONFIG)
         {}
+
+        // [General]
+        bool enabled = true;
+        ShownSources sources = ShownSources::Player;
+        bool damageOverTime = true;
+        bool blockedDamage = false;
+        bool lineOfSight = true;
+        bool hideBehindWorld = false;
+        // meters from the HMD, at 70 game units a meter
+        float maxDistance = 60.0f;
+
+        // [Look]
+        float textScale = 1.0f;
+        bool sizeByDamage = true;
+        NumberAnchor anchor = NumberAnchor::Hit;
+        bool tagCritSneak = false;
+        bool tagBodyPart = false;
+        bool colorCritSneak = true;
+        bool colorByDamageType = false;
+        // seconds
+        float lifetime = 1.6f;
+        // multiplies the drift distance; 0 hovers
+        float driftScale = 1.0f;
+
+        // [Colors], written with no alpha, so it is 1: the fade sets the alpha as a number draws
+        render::Color colorNormal = render::Color::rgba(255, 255, 255);
+        render::Color colorCrit = render::Color::rgba(190, 85, 75);
+        render::Color colorSneak = render::Color::rgba(225, 205, 150);
+        render::Color colorBlocked = render::Color::rgba(165, 165, 165);
+        render::Color colorPhysical = render::Color::rgba(245, 242, 232);
+        render::Color colorEnergy = render::Color::rgba(85, 231, 255);
+        render::Color colorFire = render::Color::rgba(255, 113, 61);
+        render::Color colorCryo = render::Color::rgba(143, 217, 255);
+        render::Color colorElectrical = render::Color::rgba(168, 121, 255);
+        render::Color colorRadiation = render::Color::rgba(201, 255, 67);
+        render::Color colorPoison = render::Color::rgba(99, 230, 107);
+
+        // [Advanced]
+        int maxPerTarget = 10;
+        int maxTotal = 30;
+        bool mergePellets = true;
+        // seconds of game time between a Tick stream's numbers, and without a Tick before the stream ends
+        float dotInterval = 1.0f;
+        float dotIdle = 0.25f;
+        // seconds
+        float evictionFade = 0.15f;
+        // cm toward the HMD at spawn
+        float liftCm = 11.0f;
+        // the effective size added per tenfold damage: 0 while sizeByDamage is off
+        float sizeGrowth = 0.15f;
+        float critSizeBoost = 1.15f;
+        // the size cap, before textScale
+        float maxSize = 2.2f;
 
     protected:
         virtual void loadConfigInternal(const toml::table& config) override;
