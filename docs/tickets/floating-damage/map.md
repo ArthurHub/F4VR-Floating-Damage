@@ -10,7 +10,7 @@ An implementation-ready spec for v1 of Floating Damage VR, a public release, at 
 
 ## Notes
 
-- **Domain:** Cyberpunk 2077-style floating damage numbers for Fallout 4 VR, on FO4-CommonFramework. Use the terms in [GLOSSARY.md](../../../GLOSSARY.md): Hit, Damage Number, Tag, Target, Source, Blocked Damage.
+- **Domain:** Cyberpunk 2077-style floating damage numbers for Fallout 4 VR, on FO4-CommonFramework. Use the terms in [GLOSSARY.md](../../../GLOSSARY.md): Hit, Tick, Damage Number, Tag, Target, Source, Blocked Damage.
 - **Skills:**
   - `f4vr-feature` for F4VR types, addresses and hooks.
   - `re-lookup` before trusting a hook address.
@@ -33,7 +33,7 @@ An implementation-ready spec for v1 of Floating Damage VR, a public release, at 
 
 ## Decisions so far
 
-- [v1 behavior and options](issues/01-v1-behavior-and-options.md): a slow random drift in the view plane plus a fade. Shows health damage after resistances, with pellets merged into the live number. Options for Tags, colors, size, anchor, Blocked Damage, Sources, damage over time, line of sight, limits and occlusion. The killing Hit shows. Game time, Roboto, outline required.
+- [v1 behavior and options](issues/01-v1-behavior-and-options.md): a slow random drift in the view plane plus a fade. Shows health damage after resistances, with a blast's pellets merged into one number. Options for Tags, colors, size, anchor, Blocked Damage, Sources, damage over time, line of sight, limits and occlusion. The killing Hit shows. Game time, Roboto, outline required.
 - [What does the Modding-Reference design doc settle?](issues/02-reference-design-doc.md): mostly the capture plumbing (one call-site hook, queue to the game thread, a pool); its framework list and depth spike are answered by `f4cf::render`. Its `DamageFrame` is a truncated `RE::HitData` with field meanings its own source doesn't use. It conflicts with v1 on head tracking, pop-in, tick merging, color, eviction and sizing.
 - [Which hook gives exact per-Hit data on VR?](issues/03-hook-and-hit-data-on-vr.md): a `TESHitEvent` sink alone. It fires before the damage lands, and `healthDamage` is the true value, overkill and body-part multiplier included. Pellets merge by Source, Target and frame. Blocked Damage is the two resisted fields, and explosions have no position.
 - [How are damage-over-time ticks caught?](issues/04-damage-over-time.md): patch `Actor::HandleHealthDamage` (VR slot 0x112), which sees every health loss with its Source, and drop the call each Hit makes by matching it to the Hit sink on the same thread. Ticks come every frame, at fractions of a point, and both feeds run on worker threads.

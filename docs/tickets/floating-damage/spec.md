@@ -51,6 +51,7 @@ A `BSTEventSink<RE::TESHitEvent>` registered in `onGameLoaded()` on `RE::TESHitE
 
 Patch `Actor::HandleHealthDamage(Actor* attacker, float damage)` at **VR Actor vtable slot 0x112** (`RE::VTABLE::Actor[0]`, REL::ID 1455516, VR 0x142D7C688; the game's function is 0x140E52500) with `write_vfunc` in `onModLoaded()`, and call the original.
 
+- **The original is called through the pointer `write_vfunc` returns,** never as `actor->HandleHealthDamage(...)`: CommonLib declares that virtual at the flat slot, 0x110, which on VR is a power-attack stub.
 - The game calls it **after** Health has dropped, with a **negative** amount, for every health loss: each Hit's damage and every Tick.
 - `attacker` is the Source: a spell's caster, a thrown Molotov's thrower, or null (a console hazard).
 - A Tick is one call a frame per effect, at fractions of a point (bleed is about 0.022 a frame). A Molotov's fire is two effects, so two calls a frame.
@@ -74,6 +75,9 @@ The player's grenades and mines report the player; a teammate's explosive report
 ### The queue
 
 A record holds plain values only: kind (Hit or Tick), frame number, the Target's `ObjectRefHandle` and form ID, Source class and form ID, amount, Blocked Damage, flags, position, limb, damage type, health before. It is pushed under a mutex and drained once a frame on the game thread. Records whose Target handle no longer resolves are dropped.
+
+- **The frame number** is a counter of the mod's own. The game thread advances it inside the drain's lock, and a record is stamped inside the push's lock. So every record of one frame number is in the same drain, and a blast is never split over two.
+- **The drain runs every frame,** before `onFrameUpdate()`'s `game::isPlayerLoaded()` check. While no player is loaded its records are dropped, so the queue does not grow during a load.
 
 ## From records to Damage Numbers
 
@@ -139,6 +143,7 @@ Checked once, when a number spawns; a number that fails spawns nothing, and a st
 - Text with `render::PrimitiveDraw::addBillboardText`, the framework's font (Roboto Medium). A capital is `distance × 0.0056 × size` high, a constant angular size, so numbers stay readable far away.
 - `size = 2 × fTextScale × (1 + fSizeGrowth × log10(max(1, value)))`, then `× fCritSizeBoost` (1.15) for a crit, capped at `fMaxSize × fTextScale` (2.2). The framework's billboard size cannot go below 1.
 - `bSizeByDamage` off sets `fSizeGrowth` to 0.
+- **Nearly flat with the defaults, as tuned ([05](issues/05-look-and-motion.md)):** the cap is reached at 5 damage, and a crit is always at it (2 × 1.15 is over 2.2). So above 5 damage `bSizeByDamage`, `fSizeGrowth` and `fCritSizeBoost` show only once `fMaxSize` is raised, and a crit is no bigger than another Hit. Whether a crit should stay bigger, its boost applied after the cap, is the user's call at ticket [10](issues/10-number-pool-and-draw.md)'s headset check.
 - **Drop shadow:** each text is first drawn as a black copy at 85% opacity (times the text's own alpha), offset right and down by 10% of its capital height. It is done in the mod; the framework needs no change.
 
 ### Tags and Blocked Damage
@@ -148,13 +153,15 @@ Checked once, when a number spawns; a number that fails spawns nothing, and a st
   - `bTagBodyPart`: the body part, without its side (`ARM`, not `LEFT ARM`); none for explosions or Ticks.
 - The body part's name is the game's own name for the part hit, as VATS shows it, from the Target's race, localized. How to get it and drop the side in every language is a spec check.
 - **Blocked Damage** (`bBlockedDamage`, off): its rounded value at 0.6× the number's size, right of the number and slightly lower, in `cBlocked`. A value below 1 is not shown.
+- **Offsets,** in the number's capital height, as the [prototype](research/05-prototype/) drew them: a Tag is centered 1.15 below the number's center. Blocked Damage starts 0.3 right of the number's right edge and sits 0.25 lower, at 90% of the number's alpha.
+- **Drawn with `addOrientedText`,** not the billboard. The billboard's size has a floor of 1, which a Tag or Blocked Damage would hit below an `fTextScale` of about 0.9, and at 0.5 it would be as big as its number. Each is laid in the plane facing the HMD (the basis the shadow's offset uses), at a capital height of `distance × 0.0056 × its size`, with a shadow of its own.
 
 ### Color
 
 Precedence: crit > sneak > damage type > `cNormal`.
 
 - With `bColorCritSneak` (on), a crit is `cCrit` and a sneak attack `cSneak`.
-- With `bColorByDamageType` (off), a Hit takes its damage type's color.
+- With `bColorByDamageType` (off), a Hit takes its damage type's color. A damage type form is told by its editor ID (`dtEnergy`, `dtRadiationExposure`), as FO4-Cheats-Tools' `HitLog.cpp` does; an unknown type is physical. The game's full list is looked up in ticket [16](issues/16-damage-type-colors.md).
 - Ticks are always `cNormal`, with no Tags: the hook does not know their type.
 
 | Key | Default |
@@ -233,7 +240,7 @@ The shipped file keeps the framework's `[Debug]` section as it is.
 
 - Conditions: `cCrit` and `cSneak` show only while `bColorCritSneak` is on, the seven type colors only while `bColorByDamageType` is on, `fDotInterval` and `fDotIdle` only while `bDamageOverTime` is on.
 - `sSources` and `sAnchor` are steppers with a `help` for each option.
-- Numbers are sliders with units (`m`, `s`, `cm`). Colors are `cf.color` rows with `"alpha": false`.
+- Numbers are sliders with units (`m`, `s`, `cm`). Colors are `cf.color` rows with `"valueOptions": { "alpha": false }`.
 - No Help section until there is a wiki URL.
 - pre-commit's `config-spec-check` keeps the page and the TOML in step.
 
@@ -242,8 +249,8 @@ The shipped file keeps the framework's `[Debug]` section as it is.
 Per the framework's devbench README, keep the mod's tool current:
 
 - **The description** names what an agent would ask about: floating damage numbers, the capture, the pool.
-- **`state`:** live numbers (count, per Target), open streams, the queue's depth this frame, the config's Sources and enabled values.
-- A `spawn` action that places test numbers in front of the HMD (value, crit/sneak, Blocked Damage, Tag, count), as the [prototype](research/05-prototype/) had, is recommended for checking the look without a fight.
+- **`state`:** live numbers (count, per Target), the last few numbers spawned (value, Target, Source class, position, Tags, color), open streams, the queue's depth this frame, the config's Sources and enabled values. The recent numbers let an agent check a fight's numbers without the headset.
+- A `spawn` action that places test numbers in front of the HMD (value, crit/sneak, Blocked Damage, Tag, count), as the [prototype](research/05-prototype/) had, is recommended for checking the look without a fight. Its `targets` argument spreads the count over that many fake Targets, 4 by default, so both limits can be tested: 40 numbers over 4 meet the total limit, 15 on one the per-Target limit.
 
 ## Docs
 
@@ -253,6 +260,8 @@ Per the framework's devbench README, keep the mod's tool current:
 ## Spec checks
 
 Checks to run during the build, in the game through devbench or in the headset. None is expected to change the design; one that does goes back to the user.
+
+**Who checks what.** The agent stages a check with what devbench can drive: NPC Hits under `sSources` = `everyone` or `allies`, effects cast from the console, and devbench `state`'s recent numbers. Firing the player's own weapon through devbench `input` was unreliable in [03](issues/03-hook-and-hit-data-on-vr.md): the agent tries it once. What needs the player's weapons, a sneak attack, a VATS crit or eyes on the look goes to the user's two headset sessions, after ticket [10](issues/10-number-pool-and-draw.md) and in ticket [17](issues/17-performance-and-release-docs.md). An agent does not wait on those.
 
 **Capture**
 - A shotgun blast: are pellet events and their `HandleHealthDamage` calls interleaved or batched on the thread? The thread-local list handles both; confirm none leaks through as a Tick ([04](issues/04-damage-over-time.md)).
@@ -266,8 +275,8 @@ Checks to run during the build, in the game through devbench or in the headset. 
 - **Line of sight:** which test, from the player or the HMD: the game's LOS check as kassent's `HasLOS`, or `CalculateLOSLocation` (a vfunc at flat 0x113, VR 0x115 by static check). Is it cheap enough once per number ([03](issues/03-hook-and-hit-data-on-vr.md))?
 - **Body part names:** `damageLimb` → the race's `BGSBodyPartData` entry → its VATS name, for a human, a creature and a robot; how the side is dropped in every language ([03](issues/03-hook-and-hit-data-on-vr.md)).
 - **The head anchor:** a head position for humans, creatures and robots ([03](issues/03-hook-and-hit-data-on-vr.md)).
-- **Game time:** which frame delta follows pause, menus and slowed time.
+- **Game time:** which frame delta follows pause, menus and slowed time. The framework has no helper for it. The candidate is CommonLib's `RE::BSTimer` (`delta` against `realTimeDelta`), whose `RelocationID`s carry no `// VR:` tag yet.
 - **Readability** against snow, fog and a bright sky; the damage-type palette in the headset ([05](issues/05-look-and-motion.md)).
 
 **Performance**
-- `F4CF_PERF_SCOPE` on the sink, the vtable patch and the draw producer, read through devbench `perf` with 30 numbers live and a Molotov's Ticks. The bar: under 0.1 ms a frame on the game thread ([map](map.md)).
+- `F4CF_PERF_SCOPE` on the sink, the vtable patch and the draw producer, read through devbench `perf` with 30 numbers live and a Molotov's Ticks. The bar: under 0.1 ms a frame on the game thread ([map](map.md)), for the drain, the aggregation, the pool and the draw. The sink and the patch run on worker threads, outside that bar: their cost per call and per frame is recorded beside it.

@@ -21,11 +21,11 @@ An annotation on a Damage Number naming what made the Hit special: a critical, a
 _Avoid_: Label, flag, suffix
 
 **Target**:
-The actor that took the Hit. Never the player.
+The actor that took the Hit or the Tick. Never the player.
 _Avoid_: Victim, enemy, defender
 
 **Source**:
-The actor that dealt the Hit.
+The actor that dealt the Hit or the Tick: the player, an ally, or another actor. A hazard with no actor behind it has no Source.
 _Avoid_: Attacker, aggressor, cause
 
 **Blocked Damage**:

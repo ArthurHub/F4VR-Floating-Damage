@@ -1,0 +1,35 @@
+# Performance pass and release docs
+
+Status: ready-for-human
+Blocked by: 12, 13, 14, 15, 16
+
+Spec: [Spec checks](../spec.md#spec-checks), [Docs](../spec.md#docs)
+
+## What to build
+
+v1 is measured, checked in the headset, and documented for release.
+
+- **Performance:**
+  - `F4CF_PERF_SCOPE` on the sink, the vtable patch and the draw producer;
+  - read them through devbench `perf` with 30 numbers live and a Molotov's Ticks;
+  - the bar is under 0.1 ms a frame on the game thread: the drain, the aggregation, the pool and the draw;
+  - the sink and the patch run on worker threads, outside that bar: record their cost per call and per frame beside it.
+- **Headset checks, by the user:**
+  - readability against snow, fog and a bright sky;
+  - the damage-type palette;
+  - what the earlier tickets left for the player's own weapons:
+    - the player's shot shows its number at the impact with the default `sSources` = `player`; the killing shot shows, with its overkill; a shot at the corpse shows nothing ([11](11-hits-become-damage-numbers.md));
+    - a Molotov thrown by the player shows about one number a second ([12](12-ticks-become-damage-numbers.md));
+    - a sneak attack shows `SNEAK` and a VATS crit `CRIT`; an aimed headshot shows `HEAD` and an arm shot `ARM` ([15](15-text-tags-and-blocked-damage.md));
+    - a crit with a laser still shows `cCrit` ([16](16-damage-type-colors.md));
+    - any check an earlier ticket lists as not staged by its agent.
+- **Docs:**
+  - CLAUDE.md: the one-paragraph description of the mod, and a component row each for Capture, Aggregation, Number pool and Renderer;
+  - `spec.json`: the About text and the top `help` line.
+
+## Acceptance criteria
+
+- [ ] The perf numbers are recorded here, the worker threads' beside the game thread's, and the game thread's are under the bar, or the overrun goes back to the user.
+- [ ] The user signs off on readability and the palette, or names colors to change in the defaults.
+- [ ] The user signs off on the checks left for the player's own weapons, or names what failed.
+- [ ] CLAUDE.md and `spec.json` describe the shipped mod. pre-commit passes.
