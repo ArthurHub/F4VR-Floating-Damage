@@ -6,6 +6,7 @@
 #include "devbench/FloatingDamageDevBench.h"
 #include "game/BodyParts.h"
 #include "game/GameClock.h"
+#include "game/Scope.h"
 #include "render/LineOfSight.h"
 #include "render/SpawnPoint.h"
 
@@ -86,8 +87,9 @@ namespace floating_damage
     /**
      * Spawns this frame's Hit numbers: the drained records through the filters and pellet merging, each placed at its
      * impact (an explosion's at the Target's torso), or above the Target's head with sAnchor head, and dropped beyond
-     * fMaxDistance from the HMD or, with bLineOfSight, when cover hides its spawn point from the HMD. Each carries its
-     * Blocked Damage, body part Tag (none for an explosion) and damage type, shown or not by the config at draw time.
+     * fMaxDistance from the HMD (not while scoped) or, with bLineOfSight, when cover hides its spawn point from the HMD.
+     * Each carries its Blocked Damage, body part Tag (none for an explosion) and damage type, shown or not by the config at
+     * draw time.
      */
     void FloatingDamageVR::spawnHitNumbers()
     {
@@ -106,11 +108,12 @@ namespace floating_damage
         }
 
         const auto hmd = hmdPosition();
+        const bool scoped = isScoped();
         for (const auto& number : numbers) {
             const auto& target = _targets[number.record];
             const auto point = hitSpawnPoint(*target, number, g_config.anchor);
             const auto& at = point.at;
-            if (!withinDistance(at, hmd, g_config.maxDistance)) {
+            if (!scoped && !withinDistance(at, hmd, g_config.maxDistance)) {
                 ++_captureStats.outOfRange;
                 continue;
             }
@@ -161,8 +164,8 @@ namespace floating_damage
 
     /**
      * Gathers this frame's Ticks into their streams, aged by the frame's game time, and spawns the numbers they show, each
-     * at its Target's torso, or above its head with sAnchor head, taken now; one beyond fMaxDistance from the HMD, or
-     * hidden from it with bLineOfSight, is dropped with its amount.
+     * at its Target's torso, or above its head with sAnchor head, taken now; one beyond fMaxDistance from the HMD (not
+     * while scoped), or hidden from it with bLineOfSight, is dropped with its amount.
      */
     void FloatingDamageVR::spawnTickNumbers()
     {
@@ -183,13 +186,14 @@ namespace floating_damage
         }
         if (!numbers.empty()) {
             const auto hmd = hmdPosition();
+            const bool scoped = isScoped();
             for (const auto& number : numbers) {
                 const auto it = _streamTargets.find(number.target);
                 const auto ref = it != _streamTargets.end() ? it->second.get() : nullptr;
                 const auto target = ref ? ref->As<RE::Actor>() : nullptr;
                 const auto point = target ? streamSpawnPoint(*target, g_config.anchor) : SpawnPoint{};
                 const auto& at = point.at;
-                if (!target || !withinDistance(at, hmd, g_config.maxDistance)) {
+                if (!target || (!scoped && !withinDistance(at, hmd, g_config.maxDistance))) {
                     ++_captureStats.ticksOutOfRange;
                     continue;
                 }

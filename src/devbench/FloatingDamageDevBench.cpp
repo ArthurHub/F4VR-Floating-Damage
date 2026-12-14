@@ -4,6 +4,7 @@
 #include "core/devbench/DevBench.h"
 #include "game/BodyParts.h"
 #include "game/GameClock.h"
+#include "game/Scope.h"
 #include "numbers/BodyPartName.h"
 #include "render/LineOfSight.h"
 #include "render/SpawnPoint.h"
@@ -89,6 +90,7 @@ namespace floating_damage
             float frameDelta = 0.0f;
             double gameTime = 0.0;
             bool paused = false;
+            bool scoped = false;
             bool occluded = false;
             int drawn = 0;
             std::vector<DrawnLabels> labels;
@@ -261,6 +263,7 @@ namespace floating_damage
             state.frameDelta = mod.lastFrameDelta();
             state.gameTime = mod.gameTime();
             state.paused = game::isPlayerLoaded() && isGamePaused();
+            state.scoped = game::isPlayerLoaded() && isScoped();
             state.occluded = mod.renderer().occluded();
             state.drawn = mod.renderer().drawnLastFrame();
             state.labels = mod.renderer().labelsLastFrame();
@@ -378,7 +381,7 @@ namespace floating_damage
                 { "recent", recent },
                 { "streams", streams },
                 { "capture", captureJson },
-                { "clock", { { "frameDelta", state.frameDelta }, { "gameTime", state.gameTime }, { "paused", state.paused } } },
+                { "clock", { { "frameDelta", state.frameDelta }, { "gameTime", state.gameTime }, { "paused", state.paused }, { "scoped", state.scoped } } },
                 { "render", { { "layer", state.occluded ? "occluded" : "onTop" }, { "drawn", state.drawn }, { "labels", labels } } },
                 { "config",
                     { { "enabled", state.config.enabled },
@@ -630,11 +633,13 @@ namespace floating_damage
             "ally, other, none), source, hits merged, amount and blocked before rounding, limb, fatal, explosion, point: the rule that placed it, as anchor names "
             "them, plus impact, and bone); capture: records drained this frame (depth), "
             "the last frame with any (lastDepth, lastDepthFramesAgo), and since the session loaded the Hits seen, numbers shown and records dropped by "
-            "reason (outOfRange: beyond fMaxDistance, outOfSight: cover between the HMD and the spawn point, with bLineOfSight); recent origin.kind is hit or tick (for a tick, "
+            "reason (outOfRange: beyond fMaxDistance, never while scoped, outOfSight: cover between the HMD and the spawn point, with bLineOfSight); recent origin.kind is hit or "
+            "tick (for a tick, "
             "hits is the Ticks gathered); streams: the open Tick streams (target, source, sourceClass, "
             "gathered since the last number, ticks in it, untilNext and idle in game seconds, total, shown); capture.ticks: Tick records, numbers shown, "
             "dropped by reason; capture.patch: HandleHealthDamage calls queued as Ticks, calls dropped as a Hit's own (hitCalls), and Hits whose call never "
-            "came (unmatchedHits, should stay 0); clock: frameDelta and gameTime (game seconds the numbers aged, 0 a frame while paused), paused; render: layer (onTop or "
+            "came (unmatchedHits, should stay 0); clock: frameDelta and gameTime (game seconds the numbers aged, 0 a frame while paused), paused, scoped (the game's ScopeMenu is "
+            "open); render: layer (onTop or "
             "occluded, by bHideBehindWorld), drawn "
             "last frame, labels: each number drawn with a Tag or Blocked Damage last frame (serial, distance, numberCapital, numberWidth in game units; tag: text, "
             "capital, scale, centerRight and centerUp of its center from the number's; blocked: text, capital, scale, gap from the number's right edge, centerUp; "

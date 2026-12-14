@@ -25,7 +25,7 @@ bLineOfSight = true
 # Hide numbers behind walls and objects, instead of drawing them on top of the world.
 bHideBehindWorld = false
 
-# Show numbers only within this many meters of you (10 - 200).
+# Show numbers only within this many meters of you (10 - 200). Not while you look through a scope.
 fMaxDistance = 60.0
 
 
