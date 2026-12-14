@@ -3,6 +3,8 @@
 #include "FloatingDamageVR.h"
 #include "core/devbench/DevBench.h"
 #include "game/GameClock.h"
+#include "render/LineOfSight.h"
+#include "render/SpawnPoint.h"
 #include "vr/game/VRPlayerNodes.h"
 
 // The mod's devbench tool: its description, the `spawn` action that places test numbers in front of the HMD, and the
@@ -28,6 +30,7 @@ namespace floating_damage
             bool hideBehindWorld = false;
             bool mergePellets = false;
             float maxDistance = 0.0f;
+            bool lineOfSight = false;
             bool damageOverTime = false;
             float dotInterval = 0.0f;
             float dotIdle = 0.0f;
@@ -165,6 +168,7 @@ namespace floating_damage
                 g_config.hideBehindWorld,
                 g_config.mergePellets,
                 g_config.maxDistance,
+                g_config.lineOfSight,
                 g_config.damageOverTime,
                 g_config.dotInterval,
                 g_config.dotIdle };
@@ -267,7 +271,8 @@ namespace floating_damage
                         { "sources", hits.sources },
                         { "deadBefore", hits.deadBefore },
                         { "zero", hits.zero },
-                        { "outOfRange", capture.outOfRange } } },
+                        { "outOfRange", capture.outOfRange },
+                        { "outOfSight", capture.outOfSight } } },
                 { "ticks",
                     { { "records", ticks.records },
                         { "shown", ticks.shown },
@@ -277,6 +282,7 @@ namespace floating_damage
                                 { "deadBefore", ticks.deadBefore },
                                 { "belowOne", ticks.belowOne },
                                 { "outOfRange", capture.ticksOutOfRange },
+                                { "outOfSight", capture.ticksOutOfSight },
                                 { "unloaded", capture.streamsUnloaded } } } } },
                 { "patch", { { "ticks", state.patch.ticks }, { "hitCalls", state.patch.hitCalls }, { "unmatchedHits", state.patch.unmatchedHits } } } };
 
@@ -294,6 +300,7 @@ namespace floating_damage
                         { "hideBehindWorld", state.config.hideBehindWorld },
                         { "mergePellets", state.config.mergePellets },
                         { "maxDistance", state.config.maxDistance },
+                        { "lineOfSight", state.config.lineOfSight },
                         { "damageOverTime", state.config.damageOverTime },
                         { "dotInterval", state.config.dotInterval },
                         { "dotIdle", state.config.dotIdle } } } };
@@ -338,6 +345,37 @@ namespace floating_damage
             }
             return { { "spawned", count }, { "targets", targets }, { "live", g_floatingDamage.pool().liveCount() } };
         }
+
+        /**
+         * Runs the line-of-sight test from the HMD to a reference's torso (an actor's, as a Tick number's spawn point) and
+         * reports what each of its rays hit, optionally with another collision filter than the mod's.
+         */
+        nlohmann::json testSight(const nlohmann::json& args)
+        {
+            const auto formID = static_cast<std::uint32_t>(std::stoul(devbench::argString(args, "ref"), nullptr, 16));
+            const auto form = RE::TESForm::GetFormByID(formID);
+            const auto ref = form ? form->As<RE::TESObjectREFR>() : nullptr;
+            if (!ref) {
+                throw std::invalid_argument(std::format("no reference {:#x}", formID));
+            }
+            const auto filterArg = devbench::argString(args, "filter");
+            const auto filter = filterArg.empty() ? SIGHT_FILTER : static_cast<std::uint32_t>(std::stoul(filterArg, nullptr, 16));
+
+            const auto actor = ref->As<RE::Actor>();
+            const auto to = actor ? torsoPoint(*actor) : ref->data.location;
+            const auto from = hmdPosition();
+            SightProbe probe;
+            const bool clear = hasLineOfSight(from, to, &probe, filter);
+            return { { "clear", clear },
+                { "casts", probe.result.casts },
+                { "coverAt", probe.result.coverAt },
+                { "length", probe.length },
+                { "hits", probe.hits },
+                { "noWorld", probe.noWorld },
+                { "filter", std::format("{:#010x}", filter) },
+                { "from", { from.x, from.y, from.z } },
+                { "to", { to.x, to.y, to.z } } };
+        }
     }
 
     /**
@@ -348,8 +386,8 @@ namespace floating_damage
         // an agent picks the mod's tool by this line, so name the features someone would ask about
         devbench::setToolDescription(
             "FloatingDamageVR: floating damage numbers over actors hit in VR - the capture of Hits (TESHitEvent sink, queue, Source class, sSources filter, "
-            "pellet merging) and of damage over time (HandleHealthDamage vtable patch, Ticks of fire, poison and bleed gathered into streams), the number pool (live numbers per "
-            "Target, limits, eviction), their draw, and test numbers spawned in front of the HMD");
+            "pellet merging) and of damage over time (HandleHealthDamage vtable patch, Ticks of fire, poison and bleed gathered into streams), the line-of-sight and distance "
+            "checks at spawn (raycast from the HMD), the number pool (live numbers per Target, limits, eviction), their draw, and test numbers spawned in front of the HMD");
         // the config's main section is [General], not the mod's name, which devbench's config actions default to
         devbench::setDefaultConfigSection(Config::DEFAULT_SECTION);
 
@@ -364,19 +402,27 @@ namespace floating_damage
                 { "distance", devbench::argument("number", "spawn: game units in front of the HMD, 250 by default (70 a meter)") } },
             .handler = spawnTestNumbers });
 
+        devbench::addAction({ .name = "sight",
+            .description = "sight: the bLineOfSight test from the HMD to a reference's torso: clear, the casts made, coverAt (game units from the HMD), the line's "
+                           "length, and each cast's hit (cover, see-through or body, its collision layer and distance)",
+            .arguments = { { "ref", devbench::argument("string", "sight: the reference's form ID in hex") },
+                { "filter", devbench::argument("string", "sight: a collision filter word in hex to cast with instead of the mod's 0x02420028") } },
+            .handler = testSight });
+
         devbench::setStateProvider<ModState>(
             "numbers: live (counting toward the limits) and evicting (fading out after a limit) counts, listed, perTarget counts (targets as hex keys; spawn's "
             "fake ones are 0xffff0001 up), and list (up to 100, oldest first: serial, value, target, age in game seconds, alpha, evicted); recent: the last 8 "
             "spawned, newest first (value, target, crit, sneak, position after the lift, color, size, origin: null for a test number, else sourceClass (player, "
             "ally, other, none), source, hits merged, amount and blocked before rounding, limb, fatal, explosion); capture: records drained this frame (depth), "
             "the last frame with any (lastDepth, lastDepthFramesAgo), and since the session loaded the Hits seen, numbers shown and records dropped by "
-            "reason; recent origin.kind is hit or tick (for a tick, hits is the Ticks gathered); streams: the open Tick streams (target, source, sourceClass, "
+            "reason (outOfRange: beyond fMaxDistance, outOfSight: cover between the HMD and the spawn point, with bLineOfSight); recent origin.kind is hit or tick (for a tick, "
+            "hits is the Ticks gathered); streams: the open Tick streams (target, source, sourceClass, "
             "gathered since the last number, ticks in it, untilNext and idle in game seconds, total, shown); capture.ticks: Tick records, numbers shown, "
             "dropped by reason; capture.patch: HandleHealthDamage calls queued as Ticks, calls dropped as a Hit's own (hitCalls), and Hits whose call never "
             "came (unmatchedHits, should stay 0); clock: frameDelta and gameTime (game seconds the numbers aged, 0 a frame while paused), paused; render: layer (onTop or "
             "occluded, by bHideBehindWorld), drawn "
             "last frame; config: enabled, sources, anchor, "
-            "sizeGrowth (effective), hideBehindWorld, mergePellets, maxDistance (m), damageOverTime, dotInterval, dotIdle (s), as the mod read them",
+            "sizeGrowth (effective), hideBehindWorld, mergePellets, maxDistance (m), lineOfSight, damageOverTime, dotInterval, dotIdle (s), as the mod read them",
             captureState,
             stateJson);
     }

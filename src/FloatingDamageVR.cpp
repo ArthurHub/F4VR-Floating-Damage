@@ -5,6 +5,7 @@
 #include "core/perf/Perf.h"
 #include "devbench/FloatingDamageDevBench.h"
 #include "game/GameClock.h"
+#include "render/LineOfSight.h"
 #include "render/SpawnPoint.h"
 
 // F4SE's entry points, which hand its calls to the mod: the framework sets up logging and the config, then calls onModLoaded
@@ -83,7 +84,8 @@ namespace floating_damage
 
     /**
      * Spawns this frame's Hit numbers: the drained records through the filters and pellet merging, each placed at its
-     * impact (an explosion's at the Target's torso) and dropped beyond fMaxDistance from the HMD.
+     * impact (an explosion's at the Target's torso) and dropped beyond fMaxDistance from the HMD or, with bLineOfSight,
+     * when cover hides its spawn point from the HMD.
      */
     void FloatingDamageVR::spawnHitNumbers()
     {
@@ -103,6 +105,10 @@ namespace floating_damage
             const auto at = hitSpawnPoint(*target, number);
             if (!withinDistance(at, hmd, g_config.maxDistance)) {
                 ++_captureStats.outOfRange;
+                continue;
+            }
+            if (g_config.lineOfSight && !hasLineOfSight(hmd, at)) {
+                ++_captureStats.outOfSight;
                 continue;
             }
             spawnNumber({ .value = number.value, .position = toVec3(at), .hmd = toVec3(hmd), .crit = number.crit, .sneak = number.sneak, .target = number.target },
@@ -137,7 +143,8 @@ namespace floating_damage
 
     /**
      * Gathers this frame's Ticks into their streams, aged by the frame's game time, and spawns the numbers they show, each
-     * at its Target's torso taken now; one beyond fMaxDistance from the HMD is dropped with its amount.
+     * at its Target's torso taken now; one beyond fMaxDistance from the HMD, or hidden from it with bLineOfSight, is
+     * dropped with its amount.
      */
     void FloatingDamageVR::spawnTickNumbers()
     {
@@ -161,6 +168,10 @@ namespace floating_damage
                 const auto at = target ? torsoPoint(*target) : RE::NiPoint3{};
                 if (!target || !withinDistance(at, hmd, g_config.maxDistance)) {
                     ++_captureStats.ticksOutOfRange;
+                    continue;
+                }
+                if (g_config.lineOfSight && !hasLineOfSight(hmd, at)) {
+                    ++_captureStats.ticksOutOfSight;
                     continue;
                 }
                 spawnNumber({ .value = number.value, .position = toVec3(at), .hmd = toVec3(hmd), .target = number.target },

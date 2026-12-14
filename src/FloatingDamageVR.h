@@ -54,11 +54,14 @@ namespace floating_damage
         // records dropped before the aggregation: no player loaded, or a Target handle that no longer resolves
         int noPlayer = 0;
         int unresolved = 0;
-        // numbers dropped at spawn: beyond fMaxDistance
+        // numbers dropped at spawn: beyond fMaxDistance, or with no line of sight from the HMD
         int outOfRange = 0;
+        int outOfSight = 0;
         TickCounts ticks;
-        // Tick numbers dropped at spawn beyond fMaxDistance, and streams dropped as their Target unloaded
+        // Tick numbers dropped at spawn beyond fMaxDistance or with no line of sight, and streams dropped as their Target
+        // unloaded
         int ticksOutOfRange = 0;
+        int ticksOutOfSight = 0;
         int streamsUnloaded = 0;
     };
 

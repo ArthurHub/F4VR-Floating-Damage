@@ -118,7 +118,7 @@ A Hit's number is its value rounded to a whole number; a value above 0 and below
 Checked once, when a number spawns; a number that fails spawns nothing, and a stream's amount is discarded, not carried.
 
 - **Distance:** the spawn point is within `fMaxDistance` meters of the HMD (70 game units a meter).
-- **Line of sight** (`bLineOfSight`, on): the player can see the Target. The test is a spec check.
+- **Line of sight** (`bLineOfSight`, on): the player can see the Target. The test, a spec check answered in [13](issues/13-line-of-sight.md): no cover on a raycast from the HMD to the number's spawn point; bodies and see-through layers don't count as cover.
 
 ## Look and motion ([05](issues/05-look-and-motion.md))
 
