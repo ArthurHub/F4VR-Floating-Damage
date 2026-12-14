@@ -49,10 +49,10 @@ TEST_CASE("LabelLayout: Blocked Damage is 0.6x its number, 0.3 capitals right of
     CHECK_THAT(centerUp(blocked, numberCapital), WithinAbs(-0.25, 1e-5));
 }
 
-TEST_CASE("LabelLayout: the labels keep their share of the number's size at fTextScale 0.5, below the billboard's floor of 1")
+TEST_CASE("LabelLayout: the labels keep their share of the number's size at any fTextScale, under a size of 1 too")
 {
     const float distance = 700.0f;
-    for (const float textScale : { 1.0f, 0.5f }) {
+    for (const float textScale : { 1.0f, 0.5f, 0.2f }) {
         const auto size = numberSize(25, false, PoolSettings{ .textScale = textScale });
         const float numberCapital = capitalHeight(distance, size);
         INFO("fTextScale " << textScale << ", number size " << size);
@@ -60,8 +60,8 @@ TEST_CASE("LabelLayout: the labels keep their share of the number's size at fTex
         CHECK_THAT(tagLayout(numberCapital).capitalHeight / capitalHeight(distance, 1.0f), WithinAbs(size * 0.55, 1e-4));
         CHECK_THAT(blockedLayout(numberCapital, 0.0f).capitalHeight / capitalHeight(distance, 1.0f), WithinAbs(size * 0.6, 1e-4));
     }
-    // at 0.5 a number of 25 is a little over the floor, so its Tag is well under it, as a billboard's could not be
-    CHECK(numberSize(25, false, PoolSettings{ .textScale = 0.5f }) * 0.55f < 1.0f);
+    // at 0.2 the number itself is well under a size of 1, where the framework's billboard would have stopped it
+    CHECK(numberSize(25, false, PoolSettings{ .textScale = 0.2f }) < 1.0f);
 }
 
 TEST_CASE("LabelLayout: Blocked Damage shows rounded, and not below 1")
@@ -87,7 +87,8 @@ TEST_CASE("LabelLayout: the Tag line is CRIT or SNEAK, then the body part, as th
 
     // each option alone
     CHECK(tagText({ .critSneak = true }, true, false, "HEAD") == "CRIT");
-    CHECK(tagText({ .bodyPart = true }, true, false, "HEAD") == "HEAD");
-    // both off by default: no Tag
-    CHECK(tagText({}, true, true, "HEAD").empty());
+    CHECK(tagText({ .critSneak = false, .bodyPart = true }, true, false, "HEAD") == "HEAD");
+    // by default CRIT and SNEAK show, the body part doesn't
+    CHECK(tagText({}, true, true, "HEAD") == "CRIT");
+    CHECK(tagText({}, false, false, "HEAD").empty());
 }

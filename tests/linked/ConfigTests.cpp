@@ -59,27 +59,27 @@ namespace
     void requireSpecDefaults(const Config& config)
     {
         CHECK(config.enabled);
-        CHECK(config.sources == ShownSources::Player);
+        CHECK(config.sources == ShownSources::Allies);
         CHECK(config.damageOverTime);
         CHECK_FALSE(config.blockedDamage);
         CHECK(config.lineOfSight);
         CHECK_FALSE(config.hideBehindWorld);
         CHECK(fEqual(config.maxDistance, 60.0f));
 
-        CHECK(fEqual(config.textScale, 1.0f));
+        CHECK(fEqual(config.textScale, 0.6f));
         CHECK(config.sizeByDamage);
         CHECK(config.anchor == NumberAnchor::Hit);
-        CHECK_FALSE(config.tagCritSneak);
+        CHECK(config.tagCritSneak);
         CHECK_FALSE(config.tagBodyPart);
-        CHECK(config.colorCritSneak);
+        CHECK(config.colorHitKind);
         CHECK_FALSE(config.colorByDamageType);
-        CHECK(fEqual(config.lifetime, 1.6f));
-        CHECK(fEqual(config.driftScale, 1.0f));
+        CHECK_FALSE(config.mergePellets);
 
         CHECK(config.colorNormal.bytes() == std::array{ 255, 255, 255, 255 });
         CHECK(config.colorCrit.bytes() == std::array{ 190, 85, 75, 255 });
         CHECK(config.colorSneak.bytes() == std::array{ 225, 205, 150, 255 });
         CHECK(config.colorBlocked.bytes() == std::array{ 165, 165, 165, 255 });
+        CHECK(config.colorDamageOverTime.bytes() == std::array{ 232, 163, 61, 255 });
         CHECK(config.colorPhysical.bytes() == std::array{ 245, 242, 232, 255 });
         CHECK(config.colorEnergy.bytes() == std::array{ 85, 231, 255, 255 });
         CHECK(config.colorFire.bytes() == std::array{ 255, 113, 61, 255 });
@@ -88,9 +88,10 @@ namespace
         CHECK(config.colorRadiation.bytes() == std::array{ 201, 255, 67, 255 });
         CHECK(config.colorPoison.bytes() == std::array{ 99, 230, 107, 255 });
 
-        CHECK(config.maxPerTarget == 10);
-        CHECK(config.maxTotal == 30);
-        CHECK(config.mergePellets);
+        CHECK(fEqual(config.lifetime, 1.6f));
+        CHECK(fEqual(config.driftScale, 1.5f));
+        CHECK(config.maxPerTarget == 15);
+        CHECK(config.maxTotal == 50);
         CHECK(fEqual(config.dotInterval, 1.0f));
         CHECK(fEqual(config.dotIdle, 0.25f));
         CHECK(fEqual(config.evictionFade, 0.15f));
@@ -127,14 +128,14 @@ TEST_CASE("Config: the shipped config has every key of the spec's table, under i
         { "Look", "sAnchor" },
         { "Look", "bTagCritSneak" },
         { "Look", "bTagBodyPart" },
-        { "Look", "bColorCritSneak" },
+        { "Look", "bColorHitKind" },
         { "Look", "bColorByDamageType" },
-        { "Look", "fLifetime" },
-        { "Look", "fDriftScale" },
+        { "Look", "bMergePellets" },
         { "Colors", "cNormal" },
         { "Colors", "cCrit" },
         { "Colors", "cSneak" },
         { "Colors", "cBlocked" },
+        { "Colors", "cDamageOverTime" },
         { "Colors", "cPhysical" },
         { "Colors", "cEnergy" },
         { "Colors", "cFire" },
@@ -142,9 +143,10 @@ TEST_CASE("Config: the shipped config has every key of the spec's table, under i
         { "Colors", "cElectrical" },
         { "Colors", "cRadiation" },
         { "Colors", "cPoison" },
+        { "Advanced", "fLifetime" },
+        { "Advanced", "fDriftScale" },
         { "Advanced", "iMaxPerTarget" },
         { "Advanced", "iMaxTotal" },
-        { "Advanced", "bMergePellets" },
         { "Advanced", "fDotInterval" },
         { "Advanced", "fDotIdle" },
         { "Advanced", "fEvictionFade" },
@@ -158,8 +160,14 @@ TEST_CASE("Config: the shipped config has every key of the spec's table, under i
         CHECK(static_cast<bool>(toml[section][key]));
     }
 
+    // the keys moved to another section are gone from their old one
+    CHECK_FALSE(static_cast<bool>(toml["Look"]["fLifetime"]));
+    CHECK_FALSE(static_cast<bool>(toml["Look"]["fDriftScale"]));
+    CHECK_FALSE(static_cast<bool>(toml["Advanced"]["bMergePellets"]));
+
     CHECK_FALSE(static_cast<bool>(toml["FloatingDamageVR"]));
     CHECK(toml["Debug"]["iVersion"].value_or(0) == 1);
+    CHECK(toml["Debug"]["bDebugDrawEnabled"].value_or(true) == false);
 }
 
 TEST_CASE("Config: the shipped config gives every default of the spec's table")
@@ -181,6 +189,7 @@ TEST_CASE("Config: the string choices are read into their enums")
     CHECK(config->sources == ShownSources::Allies);
     CHECK(config->anchor == NumberAnchor::Head);
 
+    CHECK(loadedFrom("[General]\nsSources = \"player\"\n")->sources == ShownSources::Player);
     CHECK(loadedFrom("[General]\nsSources = \"everyone\"\n")->sources == ShownSources::Everyone);
     // read as the framework reads its words, in any case
     CHECK(loadedFrom("[General]\nsSources = \"Everyone\"\n")->sources == ShownSources::Everyone);
@@ -189,11 +198,11 @@ TEST_CASE("Config: the string choices are read into their enums")
 TEST_CASE("Config: an unknown word falls back to the choice's default")
 {
     const auto config = loadedFrom("[General]\nsSources = \"enemies\"\n[Look]\nsAnchor = \"feet\"\n");
-    CHECK(config->sources == ShownSources::Player);
+    CHECK(config->sources == ShownSources::Allies);
     CHECK(config->anchor == NumberAnchor::Hit);
 
     // a value of another type is the default too
-    CHECK(loadedFrom("[General]\nsSources = 2\n")->sources == ShownSources::Player);
+    CHECK(loadedFrom("[General]\nsSources = 2\n")->sources == ShownSources::Allies);
 }
 
 TEST_CASE("Config: bSizeByDamage off gives an effective fSizeGrowth of 0")
@@ -204,8 +213,11 @@ TEST_CASE("Config: bSizeByDamage off gives an effective fSizeGrowth of 0")
 
 TEST_CASE("Config: a value outside its slider's range is kept to it")
 {
-    const auto config = loadedFrom("[Look]\nfLifetime = 0.0\n[Advanced]\niMaxTotal = 0\nfDotInterval = 10.0\n");
+    const auto config = loadedFrom("[Advanced]\nfLifetime = 0.0\niMaxTotal = 0\nfDotInterval = 10.0\n");
     CHECK(fEqual(config->lifetime, 0.5f));
     CHECK(config->maxTotal == 5);
     CHECK(fEqual(config->dotInterval, 3.0f));
+
+    CHECK(fEqual(loadedFrom("[Look]\nfTextScale = 0.1\n")->textScale, 0.2f));
+    CHECK(fEqual(loadedFrom("[Look]\nfTextScale = 2.0\n")->textScale, 1.5f));
 }

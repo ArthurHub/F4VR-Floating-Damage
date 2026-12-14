@@ -30,7 +30,7 @@ namespace floating_damage
      */
     struct TagSettings
     {
-        bool critSneak = false;
+        bool critSneak = true;
         bool bodyPart = false;
     };
 

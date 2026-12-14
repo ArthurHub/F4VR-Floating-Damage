@@ -44,7 +44,7 @@ A `BSTEventSink<RE::TESHitEvent>` registered in `onGameLoaded()` on `RE::TESHitE
 - **Flags:** `kCritical` 0x8; `kSneakAttack` 0x800; `kFatal` 0x20 (the killing Hit); explosion 0x00100000; melee 0x00040000.
 - **Position:** `impactData.location`; it is (0,0,0) for explosions, which fall back as in [Spawn point](#spawn-point).
 - **Body part:** `damageLimb` (CommonLib's `LIMB_ENUM`: 0 torso, 1 head, 6 and 8 arms, 10 leg ...); -1 for explosions, which get no body-part Tag.
-- **Damage type:** the `damageTypes` entry with the largest value, compared with `physicalDamage` for the physical share. Empty `damageTypes` means physical. The values are pre-resistance base amounts, used only to pick the color.
+- **Damage type:** the `damageTypes` entry with the largest value, compared with `physicalDamage` for the physical share, which wins only when strictly larger (a tie goes to the typed entry). Empty `damageTypes` means physical. The typed values are pre-resistance base amounts and `physicalDamage` is after resistance, so they are compared only to pick the color. When the pick is energy, a keyword on the weapon names its element, as in [Color](#color) ([16](issues/16-damage-type-colors.md)).
 - **Health before:** the Target's Health actor value read in the sink. The event fires before its own damage lands, so this is the health before the Hit.
 
 ### Ticks ([04](issues/04-damage-over-time.md))
@@ -94,7 +94,7 @@ All on the game thread, in this order.
 
 ### Merging pellets ([01](issues/01-v1-behavior-and-options.md), [03](issues/03-hook-and-hit-data-on-vr.md))
 
-With `bMergePellets` (on), Hits of the same Source on the same Target in the same frame form one Damage Number: a shotgun blast reads as one. Separate shots are at least 2 frames apart, so there is no time window.
+With `bMergePellets` (off), Hits of the same Source on the same Target in the same frame form one Damage Number: a shotgun blast reads as one. Separate shots are at least 2 frames apart, so there is no time window.
 
 - The value is the sum of `healthDamage`, and Blocked Damage the sum of the Blocked Damage.
 - Crit and sneak apply if any of its Hits had them. The body part is that of the Hit with the most damage.
@@ -134,15 +134,16 @@ Checked once, when a number spawns; a number that fails spawns nothing, and a st
 ### Motion
 
 - At spawn, a direction is picked at random in the plane facing the HMD, between 190° and 350° (0° right, 90° up): **the lower half**. The number is fixed in the world from then on and never follows the Target.
-- The drift would cover 1.6° of view seen from the HMD at spawn (`distance × tan(1.6°)` game units, times `fDriftScale`), eased out: `eased = 1 − (1 − t / 8.96 s)^2.5`. A number lives 1.6 s, so it covers about 0.6° and nearly hovers.
+- The drift would cover 1.6° of view seen from the HMD at spawn (`distance × tan(1.6°)` game units, times `fDriftScale`), eased out: `eased = 1 − (1 − t / 8.96 s)^2.5`. A number lives 1.6 s, so it covers about 0.6° at `fDriftScale` 1, 0.9° at the default 1.5, and nearly hovers.
 - **Lifetime** `fLifetime` (1.6 s). The fade starts at 56% of it and reaches 0 at its end, through the color's alpha.
 - **The clock is game time:** numbers freeze while the game is paused or a menu stops time, and slow with slowed time.
 - No pop-in or scale animation. Kills get no special style.
 
 ### Text and size
 
-- Text with `render::PrimitiveDraw::addBillboardText`, the framework's font (Roboto Medium). A capital is `distance × 0.0056 × size` high, a constant angular size, so numbers stay readable far away.
-- `size = 2 × fTextScale × (1 + fSizeGrowth × log10(max(1, value)))`, then `× fCritSizeBoost` (1.15) for a crit, capped at `fMaxSize × fTextScale` (2.2). The framework's billboard size cannot go below 1.
+- Text with `render::PrimitiveDraw::addOrientedText`, the framework's font (Roboto Medium), laid each frame in the plane facing the HMD and centered on the number's point, as the framework's billboard would center it. A capital is `distance × 0.0056 × size` high, the distance taken each frame: a constant angular size, so numbers stay readable far away.
+- **Not the billboard** (`addBillboardText`): its size has a floor of 1 (`PrimitiveDrawRenderer.cpp`, `max(1.0f, entry.size)`), so below an `fTextScale` of 0.5 a number would stop shrinking, and below about 0.45 every number would be the same size. Oriented text has no floor, so `fTextScale` keeps working down to 0.2.
+- `size = 2 × fTextScale × (1 + fSizeGrowth × log10(max(1, value)))`, then `× fCritSizeBoost` (1.15) for a crit, capped at `fMaxSize × fTextScale` (2.2 × 0.6). No floor.
 - `bSizeByDamage` off sets `fSizeGrowth` to 0.
 - **Nearly flat with the defaults, as tuned ([05](issues/05-look-and-motion.md)):** the cap is reached at 5 damage, and a crit is always at it (2 × 1.15 is over 2.2). So above 5 damage `bSizeByDamage`, `fSizeGrowth` and `fCritSizeBoost` show only once `fMaxSize` is raised, and a crit is no bigger than another Hit. Whether a crit should stay bigger, its boost applied after the cap, is the user's call at ticket [10](issues/10-number-pool-and-draw.md)'s headset check.
 - **Drop shadow:** each text is first drawn as a black copy at 85% opacity (times the text's own alpha), offset right and down by 10% of its capital height. It is done in the mod; the framework needs no change.
@@ -155,15 +156,29 @@ Checked once, when a number spawns; a number that fails spawns nothing, and a st
 - The body part's name is the game's own name for the part hit, as VATS shows it, from the Target's race, localized. How to get it and drop the side in every language is a spec check.
 - **Blocked Damage** (`bBlockedDamage`, off): its rounded value at 0.6× the number's size, right of the number and slightly lower, in `cBlocked`. A value below 1 is not shown.
 - **Offsets,** in the number's capital height, as the [prototype](research/05-prototype/) drew them: a Tag is centered 1.15 below the number's center. Blocked Damage starts 0.3 right of the number's right edge and sits 0.25 lower, at 90% of the number's alpha.
-- **Drawn with `addOrientedText`,** not the billboard. The billboard's size has a floor of 1, which a Tag or Blocked Damage would hit below an `fTextScale` of about 0.9, and at 0.5 it would be as big as its number. Each is laid in the plane facing the HMD (the basis the shadow's offset uses), at a capital height of `distance × 0.0056 × its size`, with a shadow of its own.
+- **Drawn with `addOrientedText`,** as the number is: each is laid in the number's plane facing the HMD (the basis the shadow's offset uses), at a capital height of `distance × 0.0056 × its size`, with a shadow of its own.
 
 ### Color
 
-Precedence: crit > sneak > damage type > `cNormal`.
+Precedence: damage over time > crit > sneak > damage type > `cNormal`.
 
-- With `bColorCritSneak` (on), a crit is `cCrit` and a sneak attack `cSneak`.
-- With `bColorByDamageType` (off), a Hit takes its damage type's color. A damage type form is told by its editor ID (`dtEnergy`, `dtRadiationExposure`), as FO4-Cheats-Tools' `HitLog.cpp` does; an unknown type is physical. The game's full list is looked up in ticket [16](issues/16-damage-type-colors.md).
-- Ticks are always `cNormal`, with no Tags: the hook does not know their type.
+- With `bColorHitKind` (on), a Tick stream's number is `cDamageOverTime`, a crit `cCrit` and a sneak attack `cSneak`.
+- With `bColorByDamageType` (off), a Hit takes its damage type's color. A damage type form is told by its editor ID, as FO4-Cheats-Tools' `HitLog.cpp` does. Only Fallout4.esm defines damage types ([16](issues/16-damage-type-colors.md)):
+
+  | Editor ID | Color |
+  |---|---|
+  | `dtPhysical` | `cPhysical` |
+  | `dtEnergy` | `cEnergy` |
+  | `dtFire` | `cFire` |
+  | `dtCryo` | `cCryo` |
+  | `dtElectrical` | `cElectrical` |
+  | `dtRadiationExposure`, `dtRadiationIngestion` | `cRadiation` |
+  | `dtPoison` | `cPoison` |
+  | any other (a mod's own type) | `cPhysical` |
+
+- **Elemental weapons:** the game types the Cryolator, Flamer, Shishkebab and Tesla Rifle as `dtEnergy`. A Hit whose type comes out energy takes the element its weapon's keyword names: `WeaponTypeCryolater` (the game's spelling) is cryo, `WeaponTypeFlamer` and `WeaponTypeShishkebab` fire, `AnimsLightningGun` (the Tesla Rifle) electrical.
+- Merged pellets take the type of their biggest Hit.
+- Ticks have no crit, sneak, type or Tags, as the hook does not know them: with `bColorHitKind` a Tick's number is `cDamageOverTime` whatever `bColorByDamageType` says, and without it `cNormal`.
 
 | Key | Default |
 |---|---|
@@ -171,6 +186,7 @@ Precedence: crit > sneak > damage type > `cNormal`.
 | `cCrit` | `#BE554B`, a muted brick red |
 | `cSneak` | `#E1CD96`, a muted pale gold |
 | `cBlocked` | `#A5A5A5` |
+| `cDamageOverTime` | `#E8A33D`, amber |
 | `cPhysical` | `#F5F2E8` |
 | `cEnergy` | `#55E7FF` |
 | `cFire` | `#FF713D` |
@@ -185,7 +201,7 @@ Drawn on top of the world by default. With `bHideBehindWorld`, numbers draw in a
 
 ### Limits ([01](issues/01-v1-behavior-and-options.md), [05](issues/05-look-and-motion.md))
 
-- At most `iMaxPerTarget` (10) live numbers per Target and `iMaxTotal` (30) in all. Tick numbers count like any other.
+- At most `iMaxPerTarget` (15) live numbers per Target and `iMaxTotal` (50) in all. Tick numbers count like any other.
 - When a new number would pass a limit, the oldest live numbers over it start an eviction fade of `fEvictionFade` (0.15 s) instead of vanishing. Evicting numbers no longer count.
 - The pool is cleared on a save load or a new game (`onGameSessionLoaded()`).
 
@@ -195,30 +211,30 @@ Every value is a live player option or a constant in code. Everything applies li
 
 **Constants in code:** the drift direction (190°–350°), the easing (power 2.5), the travel time (8.96 s), the fade start (56% of the lifetime), the shadow (offset 10%, black at 85%), the Tag and Blocked Damage scales and offsets.
 
-**The main section is `[General]`**, not the mod's name: `Config.cpp`'s `DEFAULT_SECTION` becomes `"General"`, and the repo's CLAUDE.md line saying it must match `NAME` changes with it. `iVersion` stays 1. A string choice is a lowercase word.
+**The main section is `[General]`**, not the mod's name: `Config.cpp`'s `DEFAULT_SECTION` becomes `"General"`, and the repo's CLAUDE.md line saying it must match `NAME` changes with it. `iVersion` stays 1 until v1 ships: a key moved or a default changed before then needs no migration. A string choice is a lowercase word.
 
 | Section | Key | Default | Range | Meaning |
 |---|---|---|---|---|
 | General | `bEnabled` | `true` | | Off stops new numbers |
-| | `sSources` | `"player"` | `player`, `allies`, `everyone` | Whose damage shows |
+| | `sSources` | `"allies"` | `player`, `allies`, `everyone` | Whose damage shows |
 | | `bDamageOverTime` | `true` | | Ticks get numbers |
 | | `bBlockedDamage` | `false` | | |
 | | `bLineOfSight` | `true` | | Hide numbers on Targets the player can't see |
 | | `bHideBehindWorld` | `false` | | The occluded layer |
 | | `fMaxDistance` | `60.0` | 10–200 | Meters from the HMD |
-| Look | `fTextScale` | `1.0` | 0.5–2.0 | Scales the base size and the cap |
+| Look | `fTextScale` | `0.6` | 0.2–1.5 | Scales the base size and the cap |
 | | `bSizeByDamage` | `true` | | The log curve |
 | | `sAnchor` | `"hit"` | `hit`, `head` | |
-| | `bTagCritSneak` | `false` | | |
+| | `bTagCritSneak` | `true` | | |
 | | `bTagBodyPart` | `false` | | |
-| | `bColorCritSneak` | `true` | | |
+| | `bColorHitKind` | `true` | | Colors crits, sneak attacks and damage over time |
 | | `bColorByDamageType` | `false` | | |
-| | `fLifetime` | `1.6` | 0.5–5 | Seconds |
-| | `fDriftScale` | `1.0` | 0–3 | 0 hovers |
-| Colors | `cNormal` ... `cPoison` | [Color](#color) | | `{ rgb = [r, g, b] }`, no alpha |
-| Advanced | `iMaxPerTarget` | `10` | 1–30 | |
-| | `iMaxTotal` | `30` | 5–100 | |
-| | `bMergePellets` | `true` | | |
+| | `bMergePellets` | `false` | | |
+| Colors | `cNormal`, `cCrit`, `cSneak`, `cBlocked`, `cDamageOverTime`, `cPhysical` ... `cPoison` | [Color](#color) | | `{ rgb = [r, g, b] }`, no alpha |
+| Advanced | `fLifetime` | `1.6` | 0.5–5 | Seconds |
+| | `fDriftScale` | `1.5` | 0–3 | 0 hovers |
+| | `iMaxPerTarget` | `15` | 1–30 | |
+| | `iMaxTotal` | `50` | 5–100 | |
 | | `fDotInterval` | `1.0` | 0.25–3 | Seconds |
 | | `fDotIdle` | `0.25` | 0.1–1.0 | Seconds |
 | | `fEvictionFade` | `0.15` | 0–0.5 | Seconds |
@@ -227,7 +243,7 @@ Every value is a live player option or a constant in code. Everything applies li
 | | `fCritSizeBoost` | `1.15` | 1–2 | |
 | | `fMaxSize` | `2.2` | 1–5 | Before `fTextScale` |
 
-The shipped file keeps the framework's `[Debug]` section as it is.
+The shipped file keeps the framework's `[Debug]` section as it is, with `bDebugDrawEnabled` off.
 
 ### Mods Config page
 
@@ -235,11 +251,11 @@ The shipped file keeps the framework's `[Debug]` section as it is.
 
 1. The version line (`{clientState:modVersion}`).
 2. **About:** what the mod does, in a few lines. The `help` at the top gets one line too.
-3. **General**, **Look**, **Colors**: open sections, rows in the TOML's order.
-4. **Advanced**: folded shut.
+3. **General**, **Look**: open sections, rows in the TOML's order.
+4. **Colors**, **Advanced**: folded shut.
 5. **Developer**: folded shut, as the template has it (log level, debug draw).
 
-- Conditions: `cCrit` and `cSneak` show only while `bColorCritSneak` is on, the seven type colors only while `bColorByDamageType` is on, `fDotInterval` and `fDotIdle` only while `bDamageOverTime` is on.
+- Conditions: `cCrit` and `cSneak` show only while `bColorHitKind` is on, `cDamageOverTime` only while both `bColorHitKind` and `bDamageOverTime` are on, the seven type colors only while `bColorByDamageType` is on, `fDotInterval` and `fDotIdle` only while `bDamageOverTime` is on.
 - `sSources` and `sAnchor` are steppers with a `help` for each option.
 - Numbers are sliders with units (`m`, `s`, `cm`). Colors are `cf.color` rows with `"valueOptions": { "alpha": false }`.
 - No Help section until there is a wiki URL.
@@ -251,7 +267,7 @@ Per the framework's devbench README, keep the mod's tool current:
 
 - **The description** names what an agent would ask about: floating damage numbers, the capture, the pool.
 - **`state`:** live numbers (count, per Target), the last few numbers spawned (value, Target, Source class, position, Tags, color), open streams, the queue's depth this frame, the config's Sources and enabled values. The recent numbers let an agent check a fight's numbers without the headset.
-- A `spawn` action that places test numbers in front of the HMD (value, crit/sneak, Blocked Damage, Tag, count), as the [prototype](research/05-prototype/) had, is recommended for checking the look without a fight. Its `targets` argument spreads the count over that many fake Targets, 4 by default, so both limits can be tested: 40 numbers over 4 meet the total limit, 15 on one the per-Target limit.
+- A `spawn` action that places test numbers in front of the HMD (value, crit/sneak, Blocked Damage, Tag, damage type, a Tick's number, count), as the [prototype](research/05-prototype/) had, is recommended for checking the look without a fight. Its `targets` argument spreads the count over that many fake Targets, 4 by default, so both limits can be tested: 60 numbers over 4 meet the total limit, 20 on one the per-Target limit.
 
 ## Docs
 

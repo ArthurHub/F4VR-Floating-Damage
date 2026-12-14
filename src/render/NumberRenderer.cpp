@@ -16,7 +16,7 @@ namespace floating_damage
         constexpr float SHADOW_ALPHA = 0.85f;
 
         /**
-         * The plane facing the viewer at a number, the one its billboard lies in: right and up axes, and the distance.
+         * The plane facing the viewer at a number, the one its text lies in: right and up axes, and the distance.
          */
         struct ViewPlane
         {
@@ -65,18 +65,23 @@ namespace floating_damage
         }
 
         /**
-         * One number's billboard text with its drop shadow drawn first, offset in the plane the billboard lies in.
+         * One number's text with its drop shadow drawn first: oriented text in its view plane, centered on its point as the
+         * framework's billboard centers it, at the capital height its size gives at its distance. Not the billboard, whose
+         * size floor of 1 would stop the number shrinking below an fTextScale of about 0.5.
          */
         void addNumber(render::PrimitiveDraw& frame, const std::string& text, const RE::NiPoint3& at, const ViewPlane& plane, const render::Color& color, const float size)
         {
-            const float shadowOffset = capitalHeight(plane.distance, size) * SHADOW_OFFSET;
-            frame.addBillboardText(text, at + plane.right * shadowOffset - plane.up * shadowOffset, shadowOf(color), size);
-            frame.addBillboardText(text, at, color, size);
+            const float capital = capitalHeight(plane.distance, size);
+            // the oriented run's anchor is the top of its capitals: half a capital up centers it vertically
+            const auto anchor = at + plane.up * (capital * 0.5f);
+            const float shadowOffset = capital * SHADOW_OFFSET;
+            frame.addOrientedText(text, anchor + plane.right * shadowOffset - plane.up * shadowOffset, plane.right, plane.up, capital, shadowOf(color), render::TextAlign::Center);
+            frame.addOrientedText(text, anchor, plane.right, plane.up, capital, color, render::TextAlign::Center);
         }
 
         /**
          * A Tag or Blocked Damage beside its number: oriented text in the number's view plane, at the world size its layout
-         * gives (the billboard's size floor of 1 would stop it shrinking with fTextScale), with a shadow of its own.
+         * gives, with a shadow of its own.
          */
         void addLabel(render::PrimitiveDraw& frame, const std::string& text, const RE::NiPoint3& numberAt, const ViewPlane& plane, const LabelLayout& layout,
             const render::TextAlign align, const render::Color& color)
@@ -98,13 +103,13 @@ namespace floating_damage
     }
 
     /**
-     * A number's color at full opacity, read from the config at draw time: crit > sneak > damage type > cNormal, crit and
-     * sneak with bColorCritSneak, a Hit's damage type with bColorByDamageType. A Tick's number has no type and stays cNormal.
+     * A number's color at full opacity, read from the config at draw time: damage over time > crit > sneak > damage type >
+     * cNormal, the first three with bColorHitKind, a Hit's damage type with bColorByDamageType.
      */
     render::Color numberColor(const DamageNumber& number)
     {
-        const ColorSettings settings{ .critSneak = g_config.colorCritSneak, .byDamageType = g_config.colorByDamageType };
-        switch (pickColor(settings, number.crit, number.sneak, number.damageType)) {
+        const ColorSettings settings{ .hitKind = g_config.colorHitKind, .byDamageType = g_config.colorByDamageType };
+        switch (pickColor(settings, number.crit, number.sneak, number.damageType, number.tick)) {
         case NumberColor::Crit:
             return g_config.colorCrit;
         case NumberColor::Sneak:
@@ -123,6 +128,8 @@ namespace floating_damage
             return g_config.colorRadiation;
         case NumberColor::Poison:
             return g_config.colorPoison;
+        case NumberColor::DamageOverTime:
+            return g_config.colorDamageOverTime;
         default:
             return g_config.colorNormal;
         }

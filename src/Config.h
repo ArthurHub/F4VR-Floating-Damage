@@ -33,7 +33,7 @@ namespace floating_damage
 
         // [General]
         bool enabled = true;
-        ShownSources sources = ShownSources::Player;
+        ShownSources sources = ShownSources::Allies;
         bool damageOverTime = true;
         bool blockedDamage = false;
         bool lineOfSight = true;
@@ -42,23 +42,22 @@ namespace floating_damage
         float maxDistance = 60.0f;
 
         // [Look]
-        float textScale = 1.0f;
+        float textScale = 0.6f;
         bool sizeByDamage = true;
         NumberAnchor anchor = NumberAnchor::Hit;
-        bool tagCritSneak = false;
+        bool tagCritSneak = true;
         bool tagBodyPart = false;
-        bool colorCritSneak = true;
+        // colors crits, sneak attacks and damage over time
+        bool colorHitKind = true;
         bool colorByDamageType = false;
-        // seconds
-        float lifetime = 1.6f;
-        // multiplies the drift distance; 0 hovers
-        float driftScale = 1.0f;
+        bool mergePellets = false;
 
         // [Colors], written with no alpha, so it is 1: the fade sets the alpha as a number draws
         render::Color colorNormal = render::Color::rgba(255, 255, 255);
         render::Color colorCrit = render::Color::rgba(190, 85, 75);
         render::Color colorSneak = render::Color::rgba(225, 205, 150);
         render::Color colorBlocked = render::Color::rgba(165, 165, 165);
+        render::Color colorDamageOverTime = render::Color::rgba(232, 163, 61);
         render::Color colorPhysical = render::Color::rgba(245, 242, 232);
         render::Color colorEnergy = render::Color::rgba(85, 231, 255);
         render::Color colorFire = render::Color::rgba(255, 113, 61);
@@ -68,9 +67,12 @@ namespace floating_damage
         render::Color colorPoison = render::Color::rgba(99, 230, 107);
 
         // [Advanced]
-        int maxPerTarget = 10;
-        int maxTotal = 30;
-        bool mergePellets = true;
+        // seconds
+        float lifetime = 1.6f;
+        // multiplies the drift distance; 0 hovers
+        float driftScale = 1.5f;
+        int maxPerTarget = 15;
+        int maxTotal = 50;
         // seconds of game time between a Tick stream's numbers, and without a Tick before the stream ends
         float dotInterval = 1.0f;
         float dotIdle = 0.25f;

@@ -47,8 +47,9 @@ namespace floating_damage
     }
 
     /**
-     * A number's billboard size: 2 x fTextScale, grown by fSizeGrowth per tenfold damage, x fCritSizeBoost for a crit,
-     * capped at fMaxSize x fTextScale, and never under the framework's billboard floor of 1.
+     * A number's size, its capital height per unit of distance in look::CAPITAL_HEIGHT_PER_DISTANCE: 2 x fTextScale, grown
+     * by fSizeGrowth per tenfold damage, x fCritSizeBoost for a crit, capped at fMaxSize x fTextScale. No floor: the number
+     * is oriented text, which keeps shrinking where the framework's billboard would stop at size 1.
      */
     float numberSize(const int value, const bool crit, const PoolSettings& settings)
     {
@@ -56,8 +57,7 @@ namespace floating_damage
         if (crit) {
             size *= settings.critSizeBoost;
         }
-        size = (std::min)(size, settings.maxSize * settings.textScale);
-        return (std::max)(size, look::MIN_SIZE);
+        return (std::min)(size, settings.maxSize * settings.textScale);
     }
 
     /**
@@ -123,7 +123,8 @@ namespace floating_damage
             .target = request.target,
             .blocked = request.blocked,
             .bodyPart = request.bodyPart,
-            .damageType = request.damageType };
+            .damageType = request.damageType,
+            .tick = request.tick };
 
         number.origin = request.position + (request.hmd - request.position).normalized() * (settings.liftCm * look::UNITS_PER_CM);
 

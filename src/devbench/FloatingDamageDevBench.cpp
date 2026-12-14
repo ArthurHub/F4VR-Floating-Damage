@@ -67,6 +67,7 @@ namespace floating_damage
             // the Tag line the config shows for it now
             std::string tag;
             std::optional<DamageType> damageType;
+            bool tick = false;
             std::optional<NumberOrigin> origin;
         };
 
@@ -219,7 +220,7 @@ namespace floating_damage
                 g_config.textScale,
                 { .critSneak = g_config.tagCritSneak, .bodyPart = g_config.tagBodyPart },
                 g_config.blockedDamage,
-                { .critSneak = g_config.colorCritSneak, .byDamageType = g_config.colorByDamageType } };
+                { .hitKind = g_config.colorHitKind, .byDamageType = g_config.colorByDamageType } };
             state.capture = mod.captureStats();
             state.patch = patchCounts();
             state.streams = mod.tickStreams().streams();
@@ -253,6 +254,7 @@ namespace floating_damage
                     number.bodyPart,
                     tagText(state.config.tags, number.crit, number.sneak, number.bodyPart),
                     number.damageType,
+                    number.tick,
                     origin });
             }
 
@@ -321,6 +323,7 @@ namespace floating_damage
                     { "bodyPart", row.bodyPart },
                     { "tag", row.tag },
                     { "damageType", row.damageType ? nlohmann::json(damageTypeName(*row.damageType)) : nlohmann::json(nullptr) },
+                    { "tick", row.tick },
                     { "origin", originJson(row.origin) } });
             }
             auto labels = nlohmann::json::array();
@@ -393,7 +396,7 @@ namespace floating_damage
                         { "tagCritSneak", state.config.tags.critSneak },
                         { "tagBodyPart", state.config.tags.bodyPart },
                         { "blockedDamage", state.config.blockedDamage },
-                        { "colorCritSneak", state.config.colors.critSneak },
+                        { "colorHitKind", state.config.colors.hitKind },
                         { "colorByDamageType", state.config.colors.byDamageType } } } };
         }
 
@@ -442,7 +445,8 @@ namespace floating_damage
                     .target = FAKE_TARGET_BASE + static_cast<TargetKey>(target + 1),
                     .blocked = blocked,
                     .bodyPart = bodyPart,
-                    .damageType = damageType });
+                    .damageType = damageType,
+                    .tick = devbench::argBool(args, "tick") });
             }
             return { { "spawned", count }, { "targets", targets }, { "live", g_floatingDamage.pool().liveCount() } };
         }
@@ -571,19 +575,21 @@ namespace floating_damage
             "pellet merging) and of damage over time (HandleHealthDamage vtable patch, Ticks of fire, poison and bleed gathered into streams), spawn points (impact, torso, "
             "above the head: head bones per kind of actor), the line-of-sight and distance checks at spawn (raycast from the HMD), the number pool (live numbers per Target, "
             "limits, eviction), their draw with Tags (CRIT, SNEAK, body part names from the race) and Blocked Damage, their color (crit, sneak, the Hit's damage type "
-            "from its damage type forms), and test numbers spawned in front of the HMD");
+            "from its damage type forms, damage over time's own color), and test numbers spawned in front of the HMD");
         // the config's main section is [General], not the mod's name, which devbench's config actions default to
         devbench::setDefaultConfigSection(Config::DEFAULT_SECTION);
 
         devbench::addAction({ .name = "spawn",
             .description = "spawn: test Damage Numbers in front of the HMD, spread over fake Targets side by side (number i on Target i % targets), so both "
-                           "limits can be tried: 40 over 4 Targets meets iMaxTotal, 15 on 1 iMaxPerTarget. They age, drift, fade and evict as real ones",
+                           "limits can be tried: 60 over 4 Targets meets iMaxTotal, 20 on 1 iMaxPerTarget. They age, drift, fade and evict as real ones",
             .arguments = { { "damage", devbench::argument("number", "spawn: the value shown, 25 by default") },
                 { "crit", devbench::argument("boolean", "spawn: a critical hit") },
                 { "sneak", devbench::argument("boolean", "spawn: a sneak attack") },
                 { "blocked", devbench::argument("number", "spawn: Blocked Damage, drawn beside the number with bBlockedDamage when 1 or more") },
                 { "tag", devbench::argument("string", "spawn: a body part Tag's text (ARM), drawn under the number with bTagBodyPart") },
                 { "type", devbench::argument("string", "spawn: a damage type (physical, energy, fire, cryo, electrical, radiation, poison), colored with bColorByDamageType") },
+                { "tick",
+                    devbench::argument("boolean", "spawn: a damage-over-time (Tick stream) number, colored cDamageOverTime with bColorHitKind whatever crit, sneak and type say") },
                 { "count", devbench::argument("integer", "spawn: how many numbers, 1 by default, at most 200") },
                 { "targets", devbench::argument("integer", "spawn: how many fake Targets the count is spread over, 4 by default, at most 30") },
                 { "distance", devbench::argument("number", "spawn: game units in front of the HMD, 250 by default (70 a meter)") } },
@@ -619,7 +625,8 @@ namespace floating_damage
             "numbers: live (counting toward the limits) and evicting (fading out after a limit) counts, listed, perTarget counts (targets as hex keys; spawn's "
             "fake ones are 0xffff0001 up), and list (up to 100, oldest first: serial, value, target, age in game seconds, alpha, evicted); recent: the last 8 "
             "spawned, newest first (value, target, crit, sneak, position after the lift, color, size, blocked before rounding, bodyPart (the Tag text made from "
-            "the race), tag (the Tag line the config shows now), damageType (a Hit's, null for a Tick's), origin: null for a test number, else sourceClass (player, "
+            "the race), tag (the Tag line the config shows now), damageType (a Hit's, null for a Tick's), tick (a Tick stream's number, colored cDamageOverTime), origin: null for "
+            "a test number, else sourceClass (player, "
             "ally, other, none), source, hits merged, amount and blocked before rounding, limb, fatal, explosion, point: the rule that placed it, as anchor names "
             "them, plus impact, and bone); capture: records drained this frame (depth), "
             "the last frame with any (lastDepth, lastDepthFramesAgo), and since the session loaded the Hits seen, numbers shown and records dropped by "
@@ -633,7 +640,7 @@ namespace floating_damage
             "capital, scale, centerRight and centerUp of its center from the number's; blocked: text, capital, scale, gap from the number's right edge, centerUp; "
             "all but capital in the number's capital height); config: enabled, sources, anchor, "
             "sizeGrowth (effective), hideBehindWorld, mergePellets, maxDistance (m), lineOfSight, damageOverTime, dotInterval, dotIdle (s), textScale, tagCritSneak, "
-            "tagBodyPart, blockedDamage, colorCritSneak, colorByDamageType, as the mod read them",
+            "tagBodyPart, blockedDamage, colorHitKind, colorByDamageType, as the mod read them",
             captureState,
             stateJson);
     }

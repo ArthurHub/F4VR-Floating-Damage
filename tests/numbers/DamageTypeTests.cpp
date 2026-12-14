@@ -63,30 +63,49 @@ TEST_CASE("DamageType: a weapon keyword names the element of a weapon the game t
 
 TEST_CASE("DamageType: precedence is crit > sneak > damage type > cNormal")
 {
-    const ColorSettings both{ .critSneak = true, .byDamageType = true };
+    const ColorSettings both{ .hitKind = true, .byDamageType = true };
     CHECK(pickColor(both, true, true, DamageType::Energy) == NumberColor::Crit);
     CHECK(pickColor(both, false, true, DamageType::Energy) == NumberColor::Sneak);
     CHECK(pickColor(both, false, false, DamageType::Energy) == NumberColor::Energy);
     CHECK(pickColor(both, false, false, DamageType::Physical) == NumberColor::Physical);
     CHECK(pickColor(both, false, false, DamageType::Poison) == NumberColor::Poison);
-    // no type (a Tick's number): cNormal
+    // no type (a test number's): cNormal
     CHECK(pickColor(both, false, false, std::nullopt) == NumberColor::Normal);
 }
 
 TEST_CASE("DamageType: each switch off skips its colors")
 {
-    // bColorCritSneak off: a crit takes its damage type
-    const ColorSettings typeOnly{ .critSneak = false, .byDamageType = true };
+    // bColorHitKind off: a crit takes its damage type
+    const ColorSettings typeOnly{ .hitKind = false, .byDamageType = true };
     CHECK(pickColor(typeOnly, true, true, DamageType::Cryo) == NumberColor::Cryo);
     CHECK(pickColor(typeOnly, true, false, std::nullopt) == NumberColor::Normal);
 
     // bColorByDamageType off (the default): crit and sneak, else cNormal
-    const ColorSettings critSneakOnly{ .critSneak = true, .byDamageType = false };
-    CHECK(pickColor(critSneakOnly, true, false, DamageType::Fire) == NumberColor::Crit);
-    CHECK(pickColor(critSneakOnly, false, false, DamageType::Fire) == NumberColor::Normal);
+    const ColorSettings hitKindOnly{ .hitKind = true, .byDamageType = false };
+    CHECK(pickColor(hitKindOnly, true, false, DamageType::Fire) == NumberColor::Crit);
+    CHECK(pickColor(hitKindOnly, false, false, DamageType::Fire) == NumberColor::Normal);
 
-    const ColorSettings neither{ .critSneak = false, .byDamageType = false };
+    const ColorSettings neither{ .hitKind = false, .byDamageType = false };
     CHECK(pickColor(neither, true, true, DamageType::Fire) == NumberColor::Normal);
+}
+
+TEST_CASE("DamageType: with bColorHitKind, a Tick's number is cDamageOverTime whatever bColorByDamageType says")
+{
+    for (const auto byDamageType : { true, false }) {
+        const ColorSettings settings{ .hitKind = true, .byDamageType = byDamageType };
+        INFO("bColorByDamageType " << byDamageType);
+        CHECK(pickColor(settings, false, false, std::nullopt, true) == NumberColor::DamageOverTime);
+        // over crit, sneak and a type, which a Tick has none of
+        CHECK(pickColor(settings, true, true, DamageType::Fire, true) == NumberColor::DamageOverTime);
+    }
+    // a Hit's number with no type stays cNormal
+    CHECK(pickColor({ .hitKind = true, .byDamageType = true }, false, false, std::nullopt, false) == NumberColor::Normal);
+}
+
+TEST_CASE("DamageType: with bColorHitKind off, a Tick's number is cNormal")
+{
+    // a Tick has no crit, sneak or type, so nothing else colors it
+    CHECK(pickColor({ .hitKind = false, .byDamageType = true }, false, false, std::nullopt, true) == NumberColor::Normal);
 }
 
 TEST_CASE("DamageType: names go both ways")

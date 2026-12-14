@@ -17,8 +17,8 @@ namespace floating_damage
     struct HitSettings
     {
         bool enabled = true;
-        ShownSources sources = ShownSources::Player;
-        bool mergePellets = true;
+        ShownSources sources = ShownSources::Allies;
+        bool mergePellets = false;
     };
 
     /**

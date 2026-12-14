@@ -28,7 +28,7 @@
       "content": [
         {
           "type": "text",
-          "text": "When you damage an enemy, a small number floats up where the hit landed, or above its head, and fades: the health it lost. Crits and sneak attacks get their own colors; you can also color hits by damage type, tag them CRIT, SNEAK or with the body part hit, and show the damage armor blocked beside them. A shotgun blast shows one number, and fire, poison and bleeding show a number about every second. Choose whose damage shows (yours, your allies' or everyone's) and how the numbers look below; every change applies at once."
+          "text": "When you damage an enemy, a small number floats up where the hit landed, or above its head, and fades: the health it lost. Crits and sneak attacks get their own colors; you can also color hits by damage type, tag them CRIT, SNEAK or with the body part hit, and show the damage armor blocked beside them. A shotgun blast can show as one number, and fire, poison and bleeding show a number about every second, in their own color. Choose whose damage shows (yours, your allies' or everyone's) and how the numbers look below; every change applies at once."
         }
       ]
     },
@@ -50,7 +50,7 @@
           "valueType": "string",
           "text": "Whose damage",
           "help": "Whose damage shows numbers.",
-          "default": "player",
+          "default": "allies",
           "valueOptions": {
             "options": [
               { "value": "player", "text": "Yours", "help": "Only the damage you deal, your grenades and mines included." },
@@ -114,8 +114,8 @@
           "valueType": "float",
           "text": "Text size",
           "help": "The size of the numbers. They keep their size on screen at any distance.",
-          "default": 1.0,
-          "valueOptions": { "min": 0.5, "max": 2.0, "step": 0.05 },
+          "default": 0.6,
+          "valueOptions": { "min": 0.2, "max": 1.5, "step": 0.05 },
           "display": { "decimals": 2 },
           "storage": { "path": ["Look", "fTextScale"] }
         },
@@ -146,7 +146,7 @@
           "valueType": "bool",
           "text": "Crit and sneak tags",
           "help": "CRIT or SNEAK under the number.",
-          "default": false,
+          "default": true,
           "storage": { "path": ["Look", "bTagCritSneak"] }
         },
         {
@@ -160,10 +160,10 @@
         {
           "type": "switcher",
           "valueType": "bool",
-          "text": "Color crits and sneak attacks",
-          "help": "Crits and sneak attacks get their own colors, set in Colors.",
+          "text": "Color crits, sneak attacks and damage over time",
+          "help": "Crits, sneak attacks and fire, poison and bleeding get their own colors, set in Colors.",
           "default": true,
-          "storage": { "path": ["Look", "bColorCritSneak"] }
+          "storage": { "path": ["Look", "bColorHitKind"] }
         },
         {
           "type": "switcher",
@@ -174,24 +174,12 @@
           "storage": { "path": ["Look", "bColorByDamageType"] }
         },
         {
-          "type": "slider",
-          "valueType": "float",
-          "text": "Lifetime",
-          "help": "How long a number stays. It fades out over the last part.",
-          "default": 1.6,
-          "valueOptions": { "min": 0.5, "max": 5.0, "step": 0.1 },
-          "display": { "decimals": 1, "unit": "s" },
-          "storage": { "path": ["Look", "fLifetime"] }
-        },
-        {
-          "type": "slider",
-          "valueType": "float",
-          "text": "Drift",
-          "help": "How far a number drifts while it shows. 0 keeps it in place.",
-          "default": 1.0,
-          "valueOptions": { "min": 0.0, "max": 3.0, "step": 0.1 },
-          "display": { "decimals": 1 },
-          "storage": { "path": ["Look", "fDriftScale"] }
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Merge pellets",
+          "help": "The pellets of one shotgun blast show as one number.",
+          "default": false,
+          "storage": { "path": ["Look", "bMergePellets"] }
         }
       ]
     },
@@ -199,6 +187,8 @@
     {
       "type": "section",
       "text": "Colors",
+      "isCollapsible": true,
+      "collapsed": true,
       "content": [
         {
           "type": "cf.color",
@@ -214,7 +204,7 @@
           "help": "The color of a critical hit's number.",
           "default": { "rgb": [190, 85, 75] },
           "valueOptions": { "alpha": false },
-          "visibleWhen": { "setting": "bColorCritSneak:Look", "equals": true },
+          "visibleWhen": { "setting": "bColorHitKind:Look", "equals": true },
           "storage": { "path": ["Colors", "cCrit"] }
         },
         {
@@ -223,7 +213,7 @@
           "help": "The color of a sneak attack's number.",
           "default": { "rgb": [225, 205, 150] },
           "valueOptions": { "alpha": false },
-          "visibleWhen": { "setting": "bColorCritSneak:Look", "equals": true },
+          "visibleWhen": { "setting": "bColorHitKind:Look", "equals": true },
           "storage": { "path": ["Colors", "cSneak"] }
         },
         {
@@ -233,6 +223,20 @@
           "default": { "rgb": [165, 165, 165] },
           "valueOptions": { "alpha": false },
           "storage": { "path": ["Colors", "cBlocked"] }
+        },
+        {
+          "type": "cf.color",
+          "text": "Damage over time",
+          "help": "The color of fire, poison and bleeding's numbers, whatever Color by damage type says.",
+          "default": { "rgb": [232, 163, 61] },
+          "valueOptions": { "alpha": false },
+          "visibleWhen": {
+            "all": [
+              { "setting": "bColorHitKind:Look", "equals": true },
+              { "setting": "bDamageOverTime:General", "equals": true }
+            ]
+          },
+          "storage": { "path": ["Colors", "cDamageOverTime"] }
         },
         {
           "type": "cf.color",
@@ -308,10 +312,30 @@
       "content": [
         {
           "type": "slider",
+          "valueType": "float",
+          "text": "Lifetime",
+          "help": "How long a number stays. It fades out over the last part.",
+          "default": 1.6,
+          "valueOptions": { "min": 0.5, "max": 5.0, "step": 0.1 },
+          "display": { "decimals": 1, "unit": "s" },
+          "storage": { "path": ["Advanced", "fLifetime"] }
+        },
+        {
+          "type": "slider",
+          "valueType": "float",
+          "text": "Drift",
+          "help": "How far a number drifts while it shows. 0 keeps it in place.",
+          "default": 1.5,
+          "valueOptions": { "min": 0.0, "max": 3.0, "step": 0.1 },
+          "display": { "decimals": 1 },
+          "storage": { "path": ["Advanced", "fDriftScale"] }
+        },
+        {
+          "type": "slider",
           "valueType": "int",
           "text": "Max numbers per target",
           "help": "The most numbers shown at once on one target. The oldest fade out first.",
-          "default": 10,
+          "default": 15,
           "valueOptions": { "min": 1, "max": 30, "step": 1 },
           "storage": { "path": ["Advanced", "iMaxPerTarget"] }
         },
@@ -320,17 +344,9 @@
           "valueType": "int",
           "text": "Max numbers in all",
           "help": "The most numbers shown at once. The oldest fade out first.",
-          "default": 30,
+          "default": 50,
           "valueOptions": { "min": 5, "max": 100, "step": 1 },
           "storage": { "path": ["Advanced", "iMaxTotal"] }
-        },
-        {
-          "type": "switcher",
-          "valueType": "bool",
-          "text": "Merge pellets",
-          "help": "The pellets of one shotgun blast show as one number.",
-          "default": true,
-          "storage": { "path": ["Advanced", "bMergePellets"] }
         },
         {
           "type": "slider",
@@ -433,7 +449,7 @@
           "valueType": "bool",
           "text": "Debug draw",
           "help": "Draws the mod's debug overlay in the world.",
-          "default": true,
+          "default": false,
           "storage": { "path": ["Debug", "bDebugDrawEnabled"] }
         }
       ]

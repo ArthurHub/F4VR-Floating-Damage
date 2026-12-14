@@ -14,13 +14,13 @@ namespace
     ShownSources toShownSources(const std::string_view word)
     {
         const auto token = common::normalizeConfigToken(word);
-        if (token == "allies") {
-            return ShownSources::Allies;
+        if (token == "player") {
+            return ShownSources::Player;
         }
         if (token == "everyone") {
             return ShownSources::Everyone;
         }
-        return ShownSources::Player;
+        return ShownSources::Allies;
     }
 
     /**
@@ -58,22 +58,21 @@ namespace floating_damage
     void Config::loadConfigInternal(const toml::table& config)
     {
         enabled = config[DEFAULT_SECTION]["bEnabled"].value_or(true);
-        sources = toShownSources(config[DEFAULT_SECTION]["sSources"].value_or(std::string("player")));
+        sources = toShownSources(config[DEFAULT_SECTION]["sSources"].value_or(std::string("allies")));
         damageOverTime = config[DEFAULT_SECTION]["bDamageOverTime"].value_or(true);
         blockedDamage = config[DEFAULT_SECTION]["bBlockedDamage"].value_or(false);
         lineOfSight = config[DEFAULT_SECTION]["bLineOfSight"].value_or(true);
         hideBehindWorld = config[DEFAULT_SECTION]["bHideBehindWorld"].value_or(false);
         maxDistance = readFloat(config, DEFAULT_SECTION, "fMaxDistance", 60.0f, 10.0f, 200.0f);
 
-        textScale = readFloat(config, SECTION_LOOK, "fTextScale", 1.0f, 0.5f, 2.0f);
+        textScale = readFloat(config, SECTION_LOOK, "fTextScale", 0.6f, 0.2f, 1.5f);
         sizeByDamage = config[SECTION_LOOK]["bSizeByDamage"].value_or(true);
         anchor = toNumberAnchor(config[SECTION_LOOK]["sAnchor"].value_or(std::string("hit")));
-        tagCritSneak = config[SECTION_LOOK]["bTagCritSneak"].value_or(false);
+        tagCritSneak = config[SECTION_LOOK]["bTagCritSneak"].value_or(true);
         tagBodyPart = config[SECTION_LOOK]["bTagBodyPart"].value_or(false);
-        colorCritSneak = config[SECTION_LOOK]["bColorCritSneak"].value_or(true);
+        colorHitKind = config[SECTION_LOOK]["bColorHitKind"].value_or(true);
         colorByDamageType = config[SECTION_LOOK]["bColorByDamageType"].value_or(false);
-        lifetime = readFloat(config, SECTION_LOOK, "fLifetime", 1.6f, 0.5f, 5.0f);
-        driftScale = readFloat(config, SECTION_LOOK, "fDriftScale", 1.0f, 0.0f, 3.0f);
+        mergePellets = config[SECTION_LOOK]["bMergePellets"].value_or(false);
 
         // no alpha in the file: a color's alpha stays the default's 255
         const auto color = [&config](const char* key, const render::Color& defaultValue) {
@@ -83,6 +82,7 @@ namespace floating_damage
         colorCrit = color("cCrit", render::Color::rgba(190, 85, 75));
         colorSneak = color("cSneak", render::Color::rgba(225, 205, 150));
         colorBlocked = color("cBlocked", render::Color::rgba(165, 165, 165));
+        colorDamageOverTime = color("cDamageOverTime", render::Color::rgba(232, 163, 61));
         colorPhysical = color("cPhysical", render::Color::rgba(245, 242, 232));
         colorEnergy = color("cEnergy", render::Color::rgba(85, 231, 255));
         colorFire = color("cFire", render::Color::rgba(255, 113, 61));
@@ -91,9 +91,10 @@ namespace floating_damage
         colorRadiation = color("cRadiation", render::Color::rgba(201, 255, 67));
         colorPoison = color("cPoison", render::Color::rgba(99, 230, 107));
 
-        maxPerTarget = readInt(config, SECTION_ADVANCED, "iMaxPerTarget", 10, 1, 30);
-        maxTotal = readInt(config, SECTION_ADVANCED, "iMaxTotal", 30, 5, 100);
-        mergePellets = config[SECTION_ADVANCED]["bMergePellets"].value_or(true);
+        lifetime = readFloat(config, SECTION_ADVANCED, "fLifetime", 1.6f, 0.5f, 5.0f);
+        driftScale = readFloat(config, SECTION_ADVANCED, "fDriftScale", 1.5f, 0.0f, 3.0f);
+        maxPerTarget = readInt(config, SECTION_ADVANCED, "iMaxPerTarget", 15, 1, 30);
+        maxTotal = readInt(config, SECTION_ADVANCED, "iMaxTotal", 50, 5, 100);
         dotInterval = readFloat(config, SECTION_ADVANCED, "fDotInterval", 1.0f, 0.25f, 3.0f);
         dotIdle = readFloat(config, SECTION_ADVANCED, "fDotIdle", 0.25f, 0.1f, 1.0f);
         evictionFade = readFloat(config, SECTION_ADVANCED, "fEvictionFade", 0.15f, 0.0f, 0.5f);

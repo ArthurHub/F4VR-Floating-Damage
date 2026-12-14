@@ -11,7 +11,7 @@
 bEnabled = true
 
 # Whose damage shows: "player" (yours), "allies" (yours and your companions'), "everyone" (all damage).
-sSources = "player"
+sSources = "allies"
 
 # Damage over time (fire, poison, bleed) shows as a number about every second.
 bDamageOverTime = true
@@ -31,8 +31,8 @@ fMaxDistance = 60.0
 
 [Look]
 
-# The size of the numbers (0.5 - 2.0).
-fTextScale = 1.0
+# The size of the numbers (0.2 - 1.5).
+fTextScale = 0.6
 
 # Bigger hits show bigger numbers (fSizeGrowth and fMaxSize in [Advanced]).
 bSizeByDamage = true
@@ -41,20 +41,17 @@ bSizeByDamage = true
 sAnchor = "hit"
 
 # Text tags under the number: CRIT and SNEAK, and the body part hit.
-bTagCritSneak = false
+bTagCritSneak = true
 bTagBodyPart = false
 
-# Color crits with cCrit and sneak attacks with cSneak.
-bColorCritSneak = true
+# Color crits (cCrit), sneak attacks (cSneak) and damage over time (cDamageOverTime).
+bColorHitKind = true
 
 # Color a hit by its damage type (cPhysical ... cPoison).
 bColorByDamageType = false
 
-# Seconds a number stays (0.5 - 5.0); it fades out over the last part.
-fLifetime = 1.6
-
-# How far a number drifts while it shows (0 - 3); 0 hovers in place.
-fDriftScale = 1.0
+# The pellets of one shotgun blast show as one number.
+bMergePellets = false
 
 
 [Colors]
@@ -64,6 +61,9 @@ cNormal = { rgb = [255, 255, 255] }
 cCrit = { rgb = [190, 85, 75] }
 cSneak = { rgb = [225, 205, 150] }
 cBlocked = { rgb = [165, 165, 165] }
+
+# With bColorHitKind: damage over time's numbers (with bDamageOverTime), whatever bColorByDamageType says.
+cDamageOverTime = { rgb = [232, 163, 61] }
 
 # With bColorByDamageType.
 cPhysical = { rgb = [245, 242, 232] }
@@ -77,12 +77,15 @@ cPoison = { rgb = [99, 230, 107] }
 
 [Advanced]
 
-# The most numbers shown at once on one target (1 - 30) and in all (5 - 100); the oldest fade out first.
-iMaxPerTarget = 10
-iMaxTotal = 30
+# Seconds a number stays (0.5 - 5.0); it fades out over the last part.
+fLifetime = 1.6
 
-# The pellets of one shotgun blast show as one number.
-bMergePellets = true
+# How far a number drifts while it shows (0 - 3); 0 hovers in place.
+fDriftScale = 1.5
+
+# The most numbers shown at once on one target (1 - 30) and in all (5 - 100); the oldest fade out first.
+iMaxPerTarget = 15
+iMaxTotal = 50
 
 # Damage over time: seconds between its numbers (0.25 - 3.0), and seconds without damage that end it (0.1 - 1.0).
 fDotInterval = 1.0
@@ -140,7 +143,7 @@ aDumpDataOnce = []
 # In-world debug draw overlay: master switch, names of the channels to skip (e.g. ["npc-detection"]),
 # and a controller binding to enable/disable the overlay in-headset.
 # HUD placement: center, center-left, center-right, center-top, center-top-left, center-top-right.
-bDebugDrawEnabled = true
+bDebugDrawEnabled = false
 kDebugDrawToggleBinding = { hand = "offhand", type = "longpress", button = "a" }
 aDebugDrawDisabledChannels = []
 sDebugDrawHudPlacement = "center-top-left"

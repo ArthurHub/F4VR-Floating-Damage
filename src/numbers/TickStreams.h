@@ -18,7 +18,7 @@ namespace floating_damage
     {
         bool enabled = true;
         bool damageOverTime = true;
-        ShownSources sources = ShownSources::Player;
+        ShownSources sources = ShownSources::Allies;
         // seconds of game time between a stream's numbers, and with no Tick before it ends
         float interval = 1.0f;
         float idle = 0.25f;

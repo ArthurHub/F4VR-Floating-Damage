@@ -22,7 +22,7 @@ namespace
 
 TEST_CASE("NumberPool: the size grows with the log of the damage, from 2 x fTextScale")
 {
-    const PoolSettings settings{ .maxSize = 5.0f };
+    const PoolSettings settings{ .textScale = 1.0f, .maxSize = 5.0f };
 
     CHECK_THAT(numberSize(1, false, settings), WithinAbs(2.0, 1e-4));
     CHECK_THAT(numberSize(10, false, settings), WithinAbs(2.3, 1e-4));
@@ -32,27 +32,27 @@ TEST_CASE("NumberPool: the size grows with the log of the damage, from 2 x fText
     // a crit is fCritSizeBoost bigger
     CHECK_THAT(numberSize(10, true, settings), WithinAbs(2.3 * 1.15, 1e-4));
     // bSizeByDamage off: fSizeGrowth 0, so every number is the base size
-    CHECK_THAT(numberSize(1000, false, PoolSettings{ .sizeGrowth = 0.0f, .maxSize = 5.0f }), WithinAbs(2.0, 1e-4));
+    CHECK_THAT(numberSize(1000, false, PoolSettings{ .textScale = 1.0f, .sizeGrowth = 0.0f, .maxSize = 5.0f }), WithinAbs(2.0, 1e-4));
     // fTextScale scales the base
     CHECK_THAT(numberSize(1, false, PoolSettings{ .textScale = 1.5f, .maxSize = 5.0f }), WithinAbs(3.0, 1e-4));
 }
 
-TEST_CASE("NumberPool: the size is capped at fMaxSize x fTextScale, and never below 1")
+TEST_CASE("NumberPool: the size is capped at fMaxSize x fTextScale, with no floor")
 {
     const PoolSettings defaults;
 
-    // with the defaults the cap, 2.2, is reached at 5 damage, and a crit is always at it
-    CHECK(numberSize(4, false, defaults) < 2.2f);
-    CHECK_THAT(numberSize(5, false, defaults), WithinAbs(2.2, 1e-3));
-    CHECK_THAT(numberSize(5000, false, defaults), WithinAbs(2.2, 1e-4));
-    CHECK_THAT(numberSize(1, true, defaults), WithinAbs(2.2, 1e-4));
+    // with the defaults (fTextScale 0.6) the cap, 2.2 x 0.6, is reached at 5 damage, and a crit is always at it
+    CHECK(numberSize(4, false, defaults) < 1.32f);
+    CHECK_THAT(numberSize(5, false, defaults), WithinAbs(1.32, 1e-3));
+    CHECK_THAT(numberSize(5000, false, defaults), WithinAbs(1.32, 1e-4));
+    CHECK_THAT(numberSize(1, true, defaults), WithinAbs(1.32, 1e-4));
 
     // the cap scales with fTextScale
     CHECK_THAT(numberSize(5000, false, PoolSettings{ .textScale = 2.0f }), WithinAbs(4.4, 1e-4));
 
-    // the framework's billboard floor: fTextScale 0.5 would make a 1-damage number 1.0, and a cap of 1 x 0.5 below it
-    CHECK_THAT(numberSize(1, false, PoolSettings{ .textScale = 0.5f }), WithinAbs(1.0, 1e-4));
-    CHECK_THAT(numberSize(1000, false, PoolSettings{ .textScale = 0.5f, .maxSize = 1.0f }), WithinAbs(1.0, 1e-4));
+    // no billboard floor of 1: fTextScale 0.2 makes a 1-damage number 0.4, and the cap 2.2 x 0.2
+    CHECK_THAT(numberSize(1, false, PoolSettings{ .textScale = 0.2f }), WithinAbs(0.4, 1e-4));
+    CHECK_THAT(numberSize(5000, false, PoolSettings{ .textScale = 0.2f }), WithinAbs(0.44, 1e-4));
 }
 
 TEST_CASE("NumberPool: the drift eases out over 8.96 s")
@@ -119,7 +119,7 @@ TEST_CASE("NumberPool: a number moves along its drift by the eased distance, tim
     const auto& number = pool.numbers()[0];
 
     const auto moved = numberPosition(number, settings) - number.origin;
-    CHECK_THAT(moved.length(), WithinAbs(number.driftDistance * driftEasing(1.0f), 1e-4));
+    CHECK_THAT(moved.length(), WithinAbs(number.driftDistance * settings.driftScale * driftEasing(1.0f), 1e-4));
     CHECK_THAT(moved.normalized().dot(number.driftDirection), WithinAbs(1.0, 1e-4));
 
     // fDriftScale 0 hovers
@@ -132,14 +132,14 @@ TEST_CASE("NumberPool: past iMaxPerTarget, the Target's oldest number is evicted
     NumberPool pool(1);
     const PoolSettings settings;
 
-    for (int i = 0; i < 15; ++i) {
+    for (int i = 0; i < 20; ++i) {
         pool.spawn(ahead(42), settings);
         pool.advance(0.01f, settings);
     }
 
-    CHECK(pool.liveCount() == 10);
-    CHECK(pool.liveCount(42) == 10);
-    // the 5 oldest fade out, the 10 newest stay
+    CHECK(pool.liveCount() == 15);
+    CHECK(pool.liveCount(42) == 15);
+    // the 5 oldest fade out, the 15 newest stay
     const auto& numbers = pool.numbers();
     for (const auto& number : numbers) {
         CHECK(number.evicted() == (number.serial <= 5));
@@ -148,7 +148,7 @@ TEST_CASE("NumberPool: past iMaxPerTarget, the Target's oldest number is evicted
     // another Target's numbers are not evicted by this one's limit
     pool.spawn(ahead(7), settings);
     CHECK(pool.liveCount(7) == 1);
-    CHECK(pool.liveCount(42) == 10);
+    CHECK(pool.liveCount(42) == 15);
 }
 
 TEST_CASE("NumberPool: past iMaxTotal, the oldest number of any Target is evicted")
@@ -156,12 +156,12 @@ TEST_CASE("NumberPool: past iMaxTotal, the oldest number of any Target is evicte
     NumberPool pool(1);
     const PoolSettings settings;
 
-    // 40 over 4 Targets: 10 each is within iMaxPerTarget, but over iMaxTotal
-    for (int i = 0; i < 40; ++i) {
+    // 60 over 4 Targets: 15 each is within iMaxPerTarget, but over iMaxTotal
+    for (int i = 0; i < 60; ++i) {
         pool.spawn(ahead(static_cast<TargetKey>(i % 4)), settings);
     }
 
-    CHECK(pool.liveCount() == 30);
+    CHECK(pool.liveCount() == 50);
     for (const auto& number : pool.numbers()) {
         CHECK(number.evicted() == (number.serial <= 10));
     }

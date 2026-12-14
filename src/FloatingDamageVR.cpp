@@ -197,7 +197,7 @@ namespace floating_damage
                     ++_captureStats.ticksOutOfSight;
                     continue;
                 }
-                spawnNumber({ .value = number.value, .position = toVec3(at), .hmd = toVec3(hmd), .target = number.target },
+                spawnNumber({ .value = number.value, .position = toVec3(at), .hmd = toVec3(hmd), .target = number.target, .tick = true },
                     NumberOrigin{ .kind = RecordKind::Tick,
                         .sourceClass = number.sourceClass,
                         .source = number.source,

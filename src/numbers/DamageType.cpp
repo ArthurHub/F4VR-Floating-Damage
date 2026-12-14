@@ -78,12 +78,16 @@ namespace floating_damage
     }
 
     /**
-     * A number's color by the precedence crit > sneak > damage type > cNormal: crit and sneak count with bColorCritSneak,
-     * the type with bColorByDamageType. A number with no type (a Tick's, a test number's) skips the type.
+     * A number's color by the precedence damage over time > crit > sneak > damage type > cNormal: a Tick stream's number,
+     * a crit and a sneak attack count with bColorHitKind, the type with bColorByDamageType. A number with no type (a
+     * Tick's, a test number's) skips the type, so a Tick's is cNormal with bColorHitKind off.
      */
-    NumberColor pickColor(const ColorSettings& settings, const bool crit, const bool sneak, const std::optional<DamageType> type)
+    NumberColor pickColor(const ColorSettings& settings, const bool crit, const bool sneak, const std::optional<DamageType> type, const bool tick)
     {
-        if (settings.critSneak) {
+        if (settings.hitKind) {
+            if (tick) {
+                return NumberColor::DamageOverTime;
+            }
             if (crit) {
                 return NumberColor::Crit;
             }

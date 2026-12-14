@@ -130,7 +130,7 @@ TEST_CASE("HitAggregation: a blast's pellets merge into one number")
     records[2].amount = 8.0f;
     records[2].crit = true;
 
-    const auto numbers = aggregateHits(records, {});
+    const auto numbers = aggregateHits(records, { .mergePellets = true });
     REQUIRE(numbers.size() == 1);
     const auto& number = numbers[0];
     CHECK(number.hits == 5);
@@ -156,7 +156,7 @@ TEST_CASE("HitAggregation: pellets that kill and pass the kill still show whole,
         records.push_back(pellet);
     }
     // merged: one number of all four, overkill included
-    auto numbers = aggregateHits(records, {});
+    auto numbers = aggregateHits(records, { .mergePellets = true });
     REQUIRE(numbers.size() == 1);
     CHECK(numbers[0].value == 20);
 
@@ -175,7 +175,7 @@ TEST_CASE("HitAggregation: only the same Source on the same Target in the same f
     nextFrame.frame = 8;
     const DamageRecord records[] = { hit(1.0f), hit(2.0f, SourceClass::Ally, COMPANION), otherTarget, nextFrame, hit(5.0f) };
 
-    const auto numbers = aggregateHits(records, { .sources = ShownSources::Everyone });
+    const auto numbers = aggregateHits(records, { .sources = ShownSources::Everyone, .mergePellets = true });
     REQUIRE(numbers.size() == 4);
     // the first number is the player's two Hits on the raider in frame 7, in the order the first Hits came
     CHECK(numbers[0].value == 6);
@@ -194,7 +194,7 @@ TEST_CASE("HitAggregation: merged pellets take the damage type of their biggest 
     auto last = hit(2.0f);
     last.damageType = DamageType::Energy;
     const DamageRecord records[] = { small, big, last };
-    const auto numbers = aggregateHits(records, {});
+    const auto numbers = aggregateHits(records, { .mergePellets = true });
     REQUIRE(numbers.size() == 1);
     CHECK(numbers[0].damageType == DamageType::Fire);
 
@@ -205,11 +205,11 @@ TEST_CASE("HitAggregation: merged pellets take the damage type of their biggest 
     CHECK(apart[2].damageType == DamageType::Energy);
 }
 
-TEST_CASE("HitAggregation: bMergePellets off shows every Hit")
+TEST_CASE("HitAggregation: bMergePellets off, the default, shows every Hit")
 {
     const DamageRecord records[] = { hit(1.0f), hit(2.0f), hit(3.0f) };
     HitCounts counts;
-    const auto numbers = aggregateHits(records, { .mergePellets = false }, &counts);
+    const auto numbers = aggregateHits(records, {}, &counts);
     REQUIRE(numbers.size() == 3);
     CHECK(numbers[2].value == 3);
     CHECK(counts.shown == 3);

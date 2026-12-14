@@ -62,9 +62,8 @@ namespace floating_damage
         constexpr float EASE_POWER = 2.5f;
         // the fade starts at this share of the lifetime and reaches 0 at its end
         constexpr float FADE_START_SHARE = 0.56f;
-        // the billboard size of a 1-damage number at fTextScale 1, and the framework's floor for a billboard's size
+        // the size of a 1-damage number at fTextScale 1
         constexpr float BASE_SIZE = 2.0f;
-        constexpr float MIN_SIZE = 1.0f;
         // game units in a cm: 70 a meter
         constexpr float UNITS_PER_CM = 0.7f;
     }
@@ -76,19 +75,19 @@ namespace floating_damage
     {
         // seconds
         float lifetime = 1.6f;
-        float driftScale = 1.0f;
+        float driftScale = 1.5f;
         // seconds an evicted number takes to fade out; 0 removes it at once
         float evictionFade = 0.15f;
         // cm the spawn point moves toward the HMD
         float liftCm = 11.0f;
-        float textScale = 1.0f;
+        float textScale = 0.6f;
         // the effective growth per tenfold damage: 0 while bSizeByDamage is off
         float sizeGrowth = 0.15f;
         float critSizeBoost = 1.15f;
         // the size cap, before textScale
         float maxSize = 2.2f;
-        int maxPerTarget = 10;
-        int maxTotal = 30;
+        int maxPerTarget = 15;
+        int maxTotal = 50;
     };
 
     // which Target a number belongs to, for the per-Target limit: the caller's key, such as the Target's form ID
@@ -112,8 +111,10 @@ namespace floating_damage
         // they show is the config's call at draw time
         float blocked = 0.0f;
         std::string bodyPart;
-        // a Hit's damage type, colored with bColorByDamageType; none for a Tick's number, which stays cNormal
+        // a Hit's damage type, colored with bColorByDamageType; none for a Tick's number
         std::optional<DamageType> damageType;
+        // a Tick stream's number, colored cDamageOverTime
+        bool tick = false;
     };
 
     /**
@@ -130,6 +131,7 @@ namespace floating_damage
         float blocked = 0.0f;
         std::string bodyPart;
         std::optional<DamageType> damageType;
+        bool tick = false;
         // the spawn point after the lift
         Vec3 origin;
         // unit drift direction, in the plane that faced the HMD at spawn
