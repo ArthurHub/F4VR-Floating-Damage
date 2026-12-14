@@ -2,6 +2,7 @@
 
 #include "Config.h"
 #include "core/game/PlayerNodes.h"
+#include "core/perf/Perf.h"
 #include "core/render/TextFont.h"
 #include "vr/game/VRPlayerNodes.h"
 #include "vr/render/PrimitiveDrawRenderer.h"
@@ -134,6 +135,7 @@ namespace floating_damage
      */
     void NumberRenderer::draw(const NumberPool& pool, const PoolSettings& settings)
     {
+        F4CF_PERF_FUNCTION();
         render::PrimitiveDraw frame;
         frame.viewerPosition = hmdPosition();
         const TagSettings tags{ .critSneak = g_config.tagCritSneak, .bodyPart = g_config.tagBodyPart };

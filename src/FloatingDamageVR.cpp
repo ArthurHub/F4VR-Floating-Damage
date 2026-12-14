@@ -96,7 +96,11 @@ namespace floating_damage
             return;
         }
         const HitSettings settings{ .enabled = g_config.enabled, .sources = g_config.sources, .mergePellets = g_config.mergePellets };
-        const auto numbers = aggregateHits(_records, settings, &_captureStats.hits);
+        std::vector<HitNumber> numbers;
+        {
+            F4CF_PERF_SCOPE("aggregateHits");
+            numbers = aggregateHits(_records, settings, &_captureStats.hits);
+        }
         if (numbers.empty()) {
             return;
         }
@@ -172,7 +176,11 @@ namespace floating_damage
             .sources = g_config.sources,
             .interval = g_config.dotInterval,
             .idle = g_config.dotIdle };
-        const auto numbers = _ticks.update(_records, _lastFrameDelta, settings, &_captureStats.ticks);
+        std::vector<TickNumber> numbers;
+        {
+            F4CF_PERF_SCOPE("updateStreams");
+            numbers = _ticks.update(_records, _lastFrameDelta, settings, &_captureStats.ticks);
+        }
         if (!numbers.empty()) {
             const auto hmd = hmdPosition();
             for (const auto& number : numbers) {
@@ -258,7 +266,10 @@ namespace floating_damage
         const auto settings = poolSettings();
         _lastFrameDelta = gameFrameDelta();
         _gameTime += _lastFrameDelta;
-        _pool.advance(_lastFrameDelta, settings);
+        {
+            F4CF_PERF_SCOPE("advancePool");
+            _pool.advance(_lastFrameDelta, settings);
+        }
         spawnHitNumbers();
         spawnTickNumbers();
         _renderer.draw(_pool, settings);

@@ -2,7 +2,7 @@
   "minSchemaVersion": 1,
   "modName": "FloatingDamageVR",
   "displayName": "Floating Damage VR",
-  "help": "Damage numbers that float in the world where your hits land.",
+  "help": "Damage numbers float up in the world where your hits land, colored for crits, sneak attacks and damage types.",
   "category": "VR",
   "specVersion": 1,
   "f4sePluginRequirements": ["FloatingDamageVR"],
@@ -28,7 +28,7 @@
       "content": [
         {
           "type": "text",
-          "text": "When you damage an enemy, a small number floats up where the hit landed: the health it lost. Crits and sneak attacks change its color, and fire, poison and bleeding show a number about every second. Choose whose damage shows and how the numbers look below; every change applies at once."
+          "text": "When you damage an enemy, a small number floats up where the hit landed, or above its head, and fades: the health it lost. Crits and sneak attacks get their own colors; you can also color hits by damage type, tag them CRIT, SNEAK or with the body part hit, and show the damage armor blocked beside them. A shotgun blast shows one number, and fire, poison and bleeding show a number about every second. Choose whose damage shows (yours, your allies' or everyone's) and how the numbers look below; every change applies at once."
         }
       ]
     },
