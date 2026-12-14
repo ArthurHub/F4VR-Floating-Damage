@@ -14,9 +14,11 @@ endif()
 add_executable(${PROJECT_NAME}_tests
   numbers/HitAggregationTests.cpp
   numbers/NumberPoolTests.cpp
+  numbers/TickStreamsTests.cpp
   # the plain-std sources under test, as ${SOURCE_DIR}/<area>/<file>.cpp
   ${SOURCE_DIR}/numbers/HitAggregation.cpp
   ${SOURCE_DIR}/numbers/NumberPool.cpp
+  ${SOURCE_DIR}/numbers/TickStreams.cpp
 )
 
 # No link-time optimization, which the framework's test pieces are not compiled for

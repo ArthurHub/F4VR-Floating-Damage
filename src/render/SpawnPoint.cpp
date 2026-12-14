@@ -15,12 +15,21 @@ namespace floating_damage
     }
 
     /**
-     * The Target's torso: the center of its 3D world bound, or a torso's height above its position while it has no 3D.
+     * The Target's torso: its skeleton's COM bone, else the center of its 3D world bound, else a torso's height above its
+     * position while it has no 3D. The bone comes first because a burning actor's fire particles hang under its 3D root and
+     * swell the bound: a raider's bound center rose from 65 to 210 units above its feet while it burned.
      */
     RE::NiPoint3 torsoPoint(const RE::Actor& target)
     {
-        if (const auto root = target.Get3D(); root && root->worldBound.fRadius > 0.0f) {
-            return root->worldBound.center;
+        if (const auto root = target.Get3D()) {
+            // made on first use, on the game thread: the game's string pool does not exist when the DLL loads
+            static const RE::BSFixedString COM_BONE("COM");
+            if (const auto com = root->GetObjectByName(COM_BONE)) {
+                return com->world.translate;
+            }
+            if (root->worldBound.fRadius > 0.0f) {
+                return root->worldBound.center;
+            }
         }
         return target.data.location + RE::NiPoint3{ 0.0f, 0.0f, TORSO_HEIGHT };
     }

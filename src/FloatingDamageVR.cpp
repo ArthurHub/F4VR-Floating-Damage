@@ -67,13 +67,17 @@ namespace floating_damage
             return;
         }
         for (const auto& [handle, record] : _drained) {
-            auto target = handle.get();
+            const auto ref = handle.get();
+            const auto target = ref ? ref->As<RE::Actor>() : nullptr;
             if (!target) {
                 ++stats.unresolved;
                 continue;
             }
             _records.push_back(record);
-            _targets.push_back(std::move(target));
+            _targets.emplace_back(target);
+            if (record.kind == RecordKind::Tick) {
+                _streamTargets.insert_or_assign(record.target, handle);
+            }
         }
     }
 
@@ -114,11 +118,76 @@ namespace floating_damage
     }
 
     /**
-     * F4SE load, before the game's data loads: register Papyrus functions and install hooks, and set up the mod's devbench
+     * Drops the streams of each Target that unloaded (its handle no longer resolves, or it has no 3D), silently, with what
+     * they gathered.
+     */
+    void FloatingDamageVR::dropUnloadedStreams()
+    {
+        std::erase_if(_streamTargets, [this](const auto& entry) {
+            const auto ref = entry.second.get();
+            if (ref && ref->Get3D()) {
+                return false;
+            }
+            const auto before = _ticks.streams().size();
+            _ticks.dropTarget(entry.first);
+            _captureStats.streamsUnloaded += static_cast<int>(before - _ticks.streams().size());
+            return true;
+        });
+    }
+
+    /**
+     * Gathers this frame's Ticks into their streams, aged by the frame's game time, and spawns the numbers they show, each
+     * at its Target's torso taken now; one beyond fMaxDistance from the HMD is dropped with its amount.
+     */
+    void FloatingDamageVR::spawnTickNumbers()
+    {
+        F4CF_PERF_SCOPE("spawnTickNumbers");
+        if (_records.empty() && _streamTargets.empty()) {
+            return;
+        }
+        dropUnloadedStreams();
+        const TickSettings settings{ .enabled = g_config.enabled,
+            .damageOverTime = g_config.damageOverTime,
+            .sources = g_config.sources,
+            .interval = g_config.dotInterval,
+            .idle = g_config.dotIdle };
+        const auto numbers = _ticks.update(_records, _lastFrameDelta, settings, &_captureStats.ticks);
+        if (!numbers.empty()) {
+            const auto hmd = hmdPosition();
+            for (const auto& number : numbers) {
+                const auto it = _streamTargets.find(number.target);
+                const auto ref = it != _streamTargets.end() ? it->second.get() : nullptr;
+                const auto target = ref ? ref->As<RE::Actor>() : nullptr;
+                const auto at = target ? torsoPoint(*target) : RE::NiPoint3{};
+                if (!target || !withinDistance(at, hmd, g_config.maxDistance)) {
+                    ++_captureStats.ticksOutOfRange;
+                    continue;
+                }
+                spawnNumber({ .value = number.value, .position = toVec3(at), .hmd = toVec3(hmd), .target = number.target },
+                    NumberOrigin{ .kind = RecordKind::Tick,
+                        .sourceClass = number.sourceClass,
+                        .source = number.source,
+                        .hits = number.ticks,
+                        .amount = number.amount,
+                        .fatal = number.fatal });
+            }
+        }
+        // the Targets of streams that ended
+        const auto& streams = _ticks.streams();
+        std::erase_if(_streamTargets, [&streams](const auto& entry) {
+            return std::ranges::none_of(streams, [&entry](const TickStream& stream) {
+                return stream.target == entry.first;
+            });
+        });
+    }
+
+    /**
+     * F4SE load, before the game's data loads: patches Actor::HandleHealthDamage for Ticks, and sets up the mod's devbench
      * tool.
      */
     void FloatingDamageVR::onModLoaded(const F4SE::LoadInterface*)
     {
+        installTickPatch();
         installDevBench();
     }
 
@@ -131,18 +200,22 @@ namespace floating_damage
     }
 
     /**
-     * On a new game and on every save load: the numbers of the session before go, and the capture's counts start over.
+     * On a new game and on every save load: the numbers and Tick streams of the session before go, and the capture's counts
+     * start over.
      */
     void FloatingDamageVR::onGameSessionLoaded()
     {
         _pool.clear();
         _recent.clear();
+        _ticks.clear();
+        _streamTargets.clear();
         _captureStats = {};
+        resetPatchCounts();
     }
 
     /**
      * Every frame, from the game's main loop: drains the capture, ages the numbers by the frame's game time, spawns the
-     * frame's Hit numbers and draws them.
+     * frame's Hit numbers and its Tick streams' numbers, and draws them.
      */
     void FloatingDamageVR::onFrameUpdate()
     {
@@ -159,6 +232,7 @@ namespace floating_damage
         _gameTime += _lastFrameDelta;
         _pool.advance(_lastFrameDelta, settings);
         spawnHitNumbers();
+        spawnTickNumbers();
         _renderer.draw(_pool, settings);
     }
 }

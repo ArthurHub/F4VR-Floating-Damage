@@ -9,8 +9,20 @@ namespace floating_damage
      */
     struct CapturedRecord
     {
-        RE::ActorHandle target;
+        RE::ObjectRefHandle target;
         DamageRecord record;
+    };
+
+    /**
+     * What the HandleHealthDamage patch did with its calls since the session loaded, for the devbench state.
+     */
+    struct PatchCounts
+    {
+        // calls queued as Ticks, and calls dropped as a Hit's own
+        int ticks = 0;
+        int hitCalls = 0;
+        // Hits the sink remembered whose call never came: forgotten after a frame, or pushed out of a full list
+        int unmatchedHits = 0;
     };
 
     /**
@@ -27,17 +39,27 @@ namespace floating_damage
             return instance;
         }
 
-        std::uint64_t push(const RE::ActorHandle& target, DamageRecord record);
+        std::uint64_t push(const RE::ObjectRefHandle& target, DamageRecord record);
         void drain(std::vector<CapturedRecord>& out);
+
+        // the frame number records are stamped with now, read without the lock
+        std::uint64_t frame() const
+        {
+            return _frame.load(std::memory_order_relaxed);
+        }
 
     private:
         DamageQueue() = default;
 
         std::mutex _lock;
         std::vector<CapturedRecord> _records;
-        std::uint64_t _frame = 0;
+        // advanced only inside the lock; atomic so the patch can read it without
+        std::atomic<std::uint64_t> _frame = 0;
     };
 
     SourceClass classifySource(const RE::Actor* source);
     void registerHitSink();
+    void installTickPatch();
+    PatchCounts patchCounts();
+    void resetPatchCounts();
 }

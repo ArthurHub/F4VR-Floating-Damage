@@ -1,9 +1,11 @@
 #include "DamageCapture.h"
 
+#include "core/common/CommonUtils.h"
 #include "core/perf/Perf.h"
 
 // The capture, on the game's worker threads: the TESHitEvent sink reads each Hit on an actor into a plain record and
-// queues it. Nothing here touches the config, the pool or the draw; the game thread drains the queue each frame.
+// queues it, and the Actor::HandleHealthDamage patch queues every other health loss as a Tick. Nothing here touches the
+// config, the pool or the draw; the game thread drains the queue each frame.
 namespace floating_damage
 {
     namespace
@@ -11,14 +13,133 @@ namespace floating_damage
         // below this squared length an impact location is the (0,0,0) an explosion reports
         constexpr float NO_IMPACT_SQUARED = 1e-4f;
 
+        // Actor::HandleHealthDamage(Actor* attacker, float damage) in the VR Actor vtable (REL::ID 1455516, VR 0x142D7C688),
+        // and the game's function there (VR 0x140E52500), checked in Fallout4VR.exe and live in ticket 04. CommonLibF4
+        // declares the virtual at the flat slot, 0x110, which on VR is a power-attack stub: never call it through Actor.
+        constexpr std::size_t HANDLE_HEALTH_DAMAGE_SLOT = 0x112;
+        constexpr std::uintptr_t HANDLE_HEALTH_DAMAGE_OFFSET = 0xE52500;
+
         /**
-         * The Target's health now, which inside the sink is its health before the Hit: the event fires before its damage
-         * lands (ticket 03).
+         * A Hit the sink saw, whose own HandleHealthDamage call is still to come on this thread.
+         */
+        struct PendingHit
+        {
+            std::uint32_t target = 0;
+            float amount = 0.0f;
+            std::uint64_t frame = 0;
+        };
+
+        // a shotgun blast's pellets all fit; plain data, so each thread's copy needs no dynamic initialization
+        constexpr std::size_t MAX_PENDING_HITS = 32;
+        thread_local std::array<PendingHit, MAX_PENDING_HITS> t_pendingHits{};
+        thread_local std::size_t t_pendingCount = 0;
+
+        std::atomic<int> g_ticks = 0;
+        std::atomic<int> g_hitCalls = 0;
+        std::atomic<int> g_unmatchedHits = 0;
+
+        using HandleHealthDamageFn = void(RE::Actor*, RE::Actor*, float);
+        HandleHealthDamageFn* g_originalHandleHealthDamage = nullptr;
+
+        /**
+         * The Target's Health actor value now: inside the sink its health before the Hit (the event fires before its damage
+         * lands, ticket 03); inside the patch its health after the call's damage (the game calls it after Health dropped).
          */
         float healthOf(RE::Actor& actor)
         {
             const auto values = RE::ActorValue::GetSingleton();
             return values && values->health ? actor.GetActorValue(*values->health) : 0.0f;
+        }
+
+        void removePendingHit(const std::size_t index)
+        {
+            std::copy(t_pendingHits.begin() + static_cast<std::ptrdiff_t>(index) + 1,
+                t_pendingHits.begin() + static_cast<std::ptrdiff_t>(t_pendingCount),
+                t_pendingHits.begin() + static_cast<std::ptrdiff_t>(index));
+            --t_pendingCount;
+        }
+
+        /**
+         * Forgets this thread's pending Hits from before the previous frame. One frame of slack covers a drain that
+         * advances the frame number between a Hit's event and its call, which run on a worker thread beside the game thread.
+         */
+        void forgetStaleHits(const std::uint64_t frame)
+        {
+            std::size_t kept = 0;
+            for (std::size_t i = 0; i < t_pendingCount; ++i) {
+                if (t_pendingHits[i].frame + 1 >= frame) {
+                    t_pendingHits[kept++] = t_pendingHits[i];
+                }
+            }
+            g_unmatchedHits += static_cast<int>(t_pendingCount - kept);
+            t_pendingCount = kept;
+        }
+
+        /**
+         * Remembers a Hit the sink queued, so its own HandleHealthDamage call, which follows on this thread, is dropped. A
+         * full list forgets its oldest entry.
+         */
+        void rememberHit(const std::uint32_t target, const float amount, const std::uint64_t frame)
+        {
+            forgetStaleHits(frame);
+            if (t_pendingCount == MAX_PENDING_HITS) {
+                removePendingHit(0);
+                ++g_unmatchedHits;
+            }
+            t_pendingHits[t_pendingCount++] = { target, amount, frame };
+        }
+
+        /**
+         * Whether a HandleHealthDamage call is a pending Hit's own: the same Target and the amount the Hit removed. The
+         * matched entry is removed, so each Hit drops one call.
+         */
+        bool takeHit(const std::uint32_t target, const float amount, const std::uint64_t frame)
+        {
+            forgetStaleHits(frame);
+            for (std::size_t i = 0; i < t_pendingCount; ++i) {
+                if (t_pendingHits[i].target == target && common::fEqual(t_pendingHits[i].amount, amount)) {
+                    removePendingHit(i);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /**
+         * Reads one HandleHealthDamage call: a Hit's own call is dropped, any other loss of health on an actor that is not
+         * the player is queued as a Tick, with the attacker as its Source.
+         */
+        void captureTick(RE::Actor* target, RE::Actor* attacker, const float damage)
+        {
+            F4CF_PERF_SCOPE("tickPatch");
+            // the game passes the health lost as a negative amount
+            if (!target || !(damage < 0.0f) || target == RE::PlayerCharacter::GetSingleton()) {
+                return;
+            }
+            const float amount = -damage;
+            auto& queue = DamageQueue::get();
+            if (takeHit(target->formID, amount, queue.frame())) {
+                ++g_hitCalls;
+                return;
+            }
+            const DamageRecord record{ .kind = RecordKind::Tick,
+                .target = target->formID,
+                .source = attacker ? attacker->formID : 0,
+                .sourceClass = classifySource(attacker),
+                .amount = amount,
+                .healthBefore = healthOf(*target) + amount };
+            queue.push(target->GetHandle(), record);
+            ++g_ticks;
+        }
+
+        /**
+         * The patched Actor::HandleHealthDamage: reads the call, then runs the game's own through the pointer the patch
+         * replaced.
+         */
+        void handleHealthDamage(RE::Actor* self, RE::Actor* attacker, const float damage)
+        {
+            captureTick(self, attacker, damage);
+            g_originalHandleHealthDamage(self, attacker, damage);
         }
 
         /**
@@ -58,7 +179,11 @@ namespace floating_damage
                     .impact = { at.x, at.y, at.z },
                     .limb = static_cast<int>(static_cast<std::int32_t>(data.damageLimb.underlying())),
                     .healthBefore = healthOf(*target) };
-                DamageQueue::get().push(data.target, record);
+                const auto frame = DamageQueue::get().push(data.target, record);
+                // its damage reaches HandleHealthDamage next, on this thread, as amount -healthDamage
+                if (data.healthDamage > 0.0f) {
+                    rememberHit(target->formID, data.healthDamage, frame);
+                }
                 return RE::BSEventNotifyControl::kContinue;
             }
         };
@@ -67,12 +192,12 @@ namespace floating_damage
     /**
      * Queues a record, stamped with the current frame number inside the lock, and returns that frame number.
      */
-    std::uint64_t DamageQueue::push(const RE::ActorHandle& target, DamageRecord record)
+    std::uint64_t DamageQueue::push(const RE::ObjectRefHandle& target, DamageRecord record)
     {
         std::scoped_lock lock(_lock);
-        record.frame = _frame;
+        record.frame = _frame.load(std::memory_order_relaxed);
         _records.push_back({ target, record });
-        return _frame;
+        return record.frame;
     }
 
     /**
@@ -84,7 +209,7 @@ namespace floating_damage
         out.clear();
         std::scoped_lock lock(_lock);
         out.swap(_records);
-        ++_frame;
+        _frame.fetch_add(1, std::memory_order_relaxed);
     }
 
     /**
@@ -116,5 +241,34 @@ namespace floating_damage
         RE::TESHitEvent::GetEventSource()->RegisterSink(&sink);
         registered = true;
         logger::info("Hit sink registered");
+    }
+
+    /**
+     * Patches Actor::HandleHealthDamage in the VR Actor vtable, at F4SE load. The player has a vtable of its own and is not
+     * patched. A slot that holds something other than the game's function (another mod's patch) is warned about and
+     * chained: the original is whatever the slot held.
+     */
+    void installTickPatch()
+    {
+        REL::Relocation<std::uintptr_t> vtable{ RE::VTABLE::Actor[0] };
+        const auto held = reinterpret_cast<const std::uintptr_t*>(vtable.address())[HANDLE_HEALTH_DAMAGE_SLOT];
+        const auto expected = REL::Module::get().base() + HANDLE_HEALTH_DAMAGE_OFFSET;
+        if (held != expected) {
+            logger::warn("Actor vtable slot {:#x} holds {:#x}, not the game's HandleHealthDamage {:#x}: chaining to it", HANDLE_HEALTH_DAMAGE_SLOT, held, expected);
+        }
+        g_originalHandleHealthDamage = reinterpret_cast<HandleHealthDamageFn*>(vtable.write_vfunc(HANDLE_HEALTH_DAMAGE_SLOT, &handleHealthDamage));
+        logger::info("HandleHealthDamage patched at Actor vtable slot {:#x}", HANDLE_HEALTH_DAMAGE_SLOT);
+    }
+
+    PatchCounts patchCounts()
+    {
+        return { .ticks = g_ticks.load(), .hitCalls = g_hitCalls.load(), .unmatchedHits = g_unmatchedHits.load() };
+    }
+
+    void resetPatchCounts()
+    {
+        g_ticks = 0;
+        g_hitCalls = 0;
+        g_unmatchedHits = 0;
     }
 }

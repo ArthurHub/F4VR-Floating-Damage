@@ -22,6 +22,7 @@ v1 is measured, checked in the headset, and documented for release.
   - what the earlier tickets left for the player's own weapons:
     - the player's shot shows its number at the impact with the default `sSources` = `player`; the killing shot shows, with its overkill; a shot at the corpse shows nothing ([11](11-hits-become-damage-numbers.md));
     - a Molotov thrown by the player shows about one number a second ([12](12-ticks-become-damage-numbers.md));
+    - a burning Target's Tick numbers sit at its torso (the `COM` bone), not above its head, and read well beside the fire's glow ([12](12-ticks-become-damage-numbers.md));
     - a sneak attack shows `SNEAK` and a VATS crit `CRIT`; an aimed headshot shows `HEAD` and an arm shot `ARM` ([15](15-text-tags-and-blocked-damage.md));
     - a crit with a laser still shows `cCrit` ([16](16-damage-type-colors.md));
     - the player's thrown grenade and a mine show their number at the Target's torso, the Source class `player` in devbench `state`'s recent numbers ([11](11-hits-become-damage-numbers.md));

@@ -4,7 +4,7 @@
 
 #include "numbers/NumberPool.h"
 
-// What the capture hands the game thread: one plain record per Hit (and, from ticket 12, per Tick), and the Source classes
+// What the capture hands the game thread: one plain record per Hit and per Tick, and the Source classes
 // sSources filters on. Plain std, so the aggregation that reads the records is unit tested in tests/numbers/.
 namespace floating_damage
 {
@@ -72,7 +72,7 @@ namespace floating_damage
         // the Source's form ID, 0 for none
         std::uint32_t source = 0;
         SourceClass sourceClass = SourceClass::None;
-        // the health it removed (a Hit's healthDamage), overkill included
+        // the health it removed (a Hit's healthDamage, a Tick's HandleHealthDamage amount made positive), overkill included
         float amount = 0.0f;
         // what armor, resistances and a block took
         float blocked = 0.0f;

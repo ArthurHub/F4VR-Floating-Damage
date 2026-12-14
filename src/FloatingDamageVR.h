@@ -5,6 +5,7 @@
 #include "core/ModBase.h"
 #include "numbers/HitAggregation.h"
 #include "numbers/NumberPool.h"
+#include "numbers/TickStreams.h"
 #include "render/NumberRenderer.h"
 
 namespace floating_damage
@@ -14,9 +15,12 @@ namespace floating_damage
      */
     struct NumberOrigin
     {
+        // a Hit's number, or a Tick stream's
+        RecordKind kind = RecordKind::Hit;
         SourceClass sourceClass = SourceClass::None;
         std::uint32_t source = 0;
-        // the Hits it merges, and their exact health damage and Blocked Damage before rounding
+        // the Hits it merges (a stream's: the Ticks it gathered), and their exact health damage and Blocked Damage before
+        // rounding
         int hits = 1;
         float amount = 0.0f;
         float blocked = 0.0f;
@@ -52,6 +56,10 @@ namespace floating_damage
         int unresolved = 0;
         // numbers dropped at spawn: beyond fMaxDistance
         int outOfRange = 0;
+        TickCounts ticks;
+        // Tick numbers dropped at spawn beyond fMaxDistance, and streams dropped as their Target unloaded
+        int ticksOutOfRange = 0;
+        int streamsUnloaded = 0;
     };
 
     class FloatingDamageVR : public ModBase
@@ -85,6 +93,11 @@ namespace floating_damage
             return _recent;
         }
 
+        const TickStreams& tickStreams() const
+        {
+            return _ticks;
+        }
+
         float lastFrameDelta() const
         {
             return _lastFrameDelta;
@@ -104,6 +117,8 @@ namespace floating_damage
     private:
         void drainCapture(bool playerLoaded);
         void spawnHitNumbers();
+        void dropUnloadedStreams();
+        void spawnTickNumbers();
 
         // the numbers spawned last, newest first, at most this many
         static constexpr std::size_t RECENT_NUMBERS = 8;
@@ -114,6 +129,9 @@ namespace floating_damage
         std::vector<DamageRecord> _records;
         std::vector<RE::NiPointer<RE::Actor>> _targets;
         CaptureStats _captureStats;
+        TickStreams _ticks;
+        // the Target of each open stream, by form ID, to place its numbers and drop its streams when it unloads
+        std::unordered_map<std::uint32_t, RE::ObjectRefHandle> _streamTargets;
         NumberPool _pool;
         NumberRenderer _renderer;
         std::deque<RecentNumber> _recent;

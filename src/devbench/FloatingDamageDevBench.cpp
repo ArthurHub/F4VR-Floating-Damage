@@ -28,6 +28,9 @@ namespace floating_damage
             bool hideBehindWorld = false;
             bool mergePellets = false;
             float maxDistance = 0.0f;
+            bool damageOverTime = false;
+            float dotInterval = 0.0f;
+            float dotIdle = 0.0f;
         };
 
         struct NumberRow
@@ -66,6 +69,8 @@ namespace floating_damage
             std::vector<NumberRow> numbers;
             std::vector<RecentRow> recent;
             CaptureStats capture;
+            PatchCounts patch;
+            std::vector<TickStream> streams;
             float frameDelta = 0.0f;
             double gameTime = 0.0;
             bool paused = false;
@@ -117,7 +122,8 @@ namespace floating_damage
             if (!origin) {
                 return nullptr;
             }
-            return { { "sourceClass", toWord(origin->sourceClass) },
+            return { { "kind", origin->kind == RecordKind::Tick ? "tick" : "hit" },
+                { "sourceClass", toWord(origin->sourceClass) },
                 { "source", std::format("{:#x}", origin->source) },
                 { "hits", origin->hits },
                 { "amount", origin->amount },
@@ -152,8 +158,19 @@ namespace floating_damage
         {
             const auto& mod = g_floatingDamage;
             const auto settings = poolSettings();
-            state.config = { g_config.enabled, g_config.sources, g_config.anchor, g_config.sizeGrowth, g_config.hideBehindWorld, g_config.mergePellets, g_config.maxDistance };
+            state.config = { g_config.enabled,
+                g_config.sources,
+                g_config.anchor,
+                g_config.sizeGrowth,
+                g_config.hideBehindWorld,
+                g_config.mergePellets,
+                g_config.maxDistance,
+                g_config.damageOverTime,
+                g_config.dotInterval,
+                g_config.dotIdle };
             state.capture = mod.captureStats();
+            state.patch = patchCounts();
+            state.streams = mod.tickStreams().streams();
 
             const auto& numbers = mod.pool().numbers();
             state.live = 0;
@@ -222,8 +239,22 @@ namespace floating_damage
                     { "origin", originJson(row.origin) } });
             }
 
+            auto streams = nlohmann::json::array();
+            for (const auto& stream : state.streams) {
+                streams.push_back({ { "target", targetName(stream.target) },
+                    { "source", std::format("{:#x}", stream.source) },
+                    { "sourceClass", toWord(stream.sourceClass) },
+                    { "gathered", stream.gathered },
+                    { "ticks", stream.ticks },
+                    { "untilNext", stream.untilNext },
+                    { "idle", stream.idle },
+                    { "total", stream.total },
+                    { "shown", stream.shown } });
+            }
+
             const auto& capture = state.capture;
             const auto& hits = capture.hits;
+            const auto& ticks = capture.ticks;
             const nlohmann::json captureJson{ { "depth", capture.depth },
                 { "lastDepth", capture.lastDepth },
                 { "lastDepthFramesAgo", capture.lastDepthFrame == 0 ? -1 : static_cast<std::int64_t>(capture.frame - capture.lastDepthFrame) },
@@ -236,10 +267,22 @@ namespace floating_damage
                         { "sources", hits.sources },
                         { "deadBefore", hits.deadBefore },
                         { "zero", hits.zero },
-                        { "outOfRange", capture.outOfRange } } } };
+                        { "outOfRange", capture.outOfRange } } },
+                { "ticks",
+                    { { "records", ticks.records },
+                        { "shown", ticks.shown },
+                        { "dropped",
+                            { { "disabled", ticks.disabled },
+                                { "sources", ticks.sources },
+                                { "deadBefore", ticks.deadBefore },
+                                { "belowOne", ticks.belowOne },
+                                { "outOfRange", capture.ticksOutOfRange },
+                                { "unloaded", capture.streamsUnloaded } } } } },
+                { "patch", { { "ticks", state.patch.ticks }, { "hitCalls", state.patch.hitCalls }, { "unmatchedHits", state.patch.unmatchedHits } } } };
 
             return { { "numbers", { { "live", state.live }, { "evicting", state.evicting }, { "listed", state.numbers.size() }, { "perTarget", perTarget }, { "list", numbers } } },
                 { "recent", recent },
+                { "streams", streams },
                 { "capture", captureJson },
                 { "clock", { { "frameDelta", state.frameDelta }, { "gameTime", state.gameTime }, { "paused", state.paused } } },
                 { "render", { { "layer", state.occluded ? "occluded" : "onTop" }, { "drawn", state.drawn } } },
@@ -250,7 +293,10 @@ namespace floating_damage
                         { "sizeGrowth", state.config.sizeGrowth },
                         { "hideBehindWorld", state.config.hideBehindWorld },
                         { "mergePellets", state.config.mergePellets },
-                        { "maxDistance", state.config.maxDistance } } } };
+                        { "maxDistance", state.config.maxDistance },
+                        { "damageOverTime", state.config.damageOverTime },
+                        { "dotInterval", state.config.dotInterval },
+                        { "dotIdle", state.config.dotIdle } } } };
         }
 
         /**
@@ -302,7 +348,8 @@ namespace floating_damage
         // an agent picks the mod's tool by this line, so name the features someone would ask about
         devbench::setToolDescription(
             "FloatingDamageVR: floating damage numbers over actors hit in VR - the capture of Hits (TESHitEvent sink, queue, Source class, sSources filter, "
-            "pellet merging), the number pool (live numbers per Target, limits, eviction), their draw, and test numbers spawned in front of the HMD");
+            "pellet merging) and of damage over time (HandleHealthDamage vtable patch, Ticks of fire, poison and bleed gathered into streams), the number pool (live numbers per "
+            "Target, limits, eviction), their draw, and test numbers spawned in front of the HMD");
         // the config's main section is [General], not the mod's name, which devbench's config actions default to
         devbench::setDefaultConfigSection(Config::DEFAULT_SECTION);
 
@@ -323,9 +370,13 @@ namespace floating_damage
             "spawned, newest first (value, target, crit, sneak, position after the lift, color, size, origin: null for a test number, else sourceClass (player, "
             "ally, other, none), source, hits merged, amount and blocked before rounding, limb, fatal, explosion); capture: records drained this frame (depth), "
             "the last frame with any (lastDepth, lastDepthFramesAgo), and since the session loaded the Hits seen, numbers shown and records dropped by "
-            "reason; clock: frameDelta and gameTime (game seconds the numbers aged, 0 a frame while paused), paused; render: layer (onTop or occluded, by bHideBehindWorld), drawn "
+            "reason; recent origin.kind is hit or tick (for a tick, hits is the Ticks gathered); streams: the open Tick streams (target, source, sourceClass, "
+            "gathered since the last number, ticks in it, untilNext and idle in game seconds, total, shown); capture.ticks: Tick records, numbers shown, "
+            "dropped by reason; capture.patch: HandleHealthDamage calls queued as Ticks, calls dropped as a Hit's own (hitCalls), and Hits whose call never "
+            "came (unmatchedHits, should stay 0); clock: frameDelta and gameTime (game seconds the numbers aged, 0 a frame while paused), paused; render: layer (onTop or "
+            "occluded, by bHideBehindWorld), drawn "
             "last frame; config: enabled, sources, anchor, "
-            "sizeGrowth (effective), hideBehindWorld, mergePellets, maxDistance (m), as the mod read them",
+            "sizeGrowth (effective), hideBehindWorld, mergePellets, maxDistance (m), damageOverTime, dotInterval, dotIdle (s), as the mod read them",
             captureState,
             stateJson);
     }
