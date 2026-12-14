@@ -419,9 +419,9 @@ namespace floating_damage
             const auto hmd = hmdPosition();
             RE::NiPoint3 forward{ 0.0f, 1.0f, 0.0f };
             if (const auto nodes = game::getVRPlayerNodes(); nodes && nodes->hmdNode) {
-                // the node's Y axis in the world
+                // the node's Y axis in the world: a row of its world rotation, as the framework reads the HMD's axes
                 const auto& rotation = nodes->hmdNode->world.rotate;
-                forward = { rotation.entry[0][1], rotation.entry[1][1], rotation.entry[2][1] };
+                forward = { rotation.entry[1][0], rotation.entry[1][1], rotation.entry[1][2] };
             }
             forward.z = 0.0f;
             forward.Unitize();
