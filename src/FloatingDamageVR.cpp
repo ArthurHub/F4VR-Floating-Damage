@@ -84,8 +84,8 @@ namespace floating_damage
 
     /**
      * Spawns this frame's Hit numbers: the drained records through the filters and pellet merging, each placed at its
-     * impact (an explosion's at the Target's torso) and dropped beyond fMaxDistance from the HMD or, with bLineOfSight,
-     * when cover hides its spawn point from the HMD.
+     * impact (an explosion's at the Target's torso), or above the Target's head with sAnchor head, and dropped beyond
+     * fMaxDistance from the HMD or, with bLineOfSight, when cover hides its spawn point from the HMD.
      */
     void FloatingDamageVR::spawnHitNumbers()
     {
@@ -102,7 +102,8 @@ namespace floating_damage
         const auto hmd = hmdPosition();
         for (const auto& number : numbers) {
             const auto& target = _targets[number.record];
-            const auto at = hitSpawnPoint(*target, number);
+            const auto point = hitSpawnPoint(*target, number, g_config.anchor);
+            const auto& at = point.at;
             if (!withinDistance(at, hmd, g_config.maxDistance)) {
                 ++_captureStats.outOfRange;
                 continue;
@@ -119,7 +120,9 @@ namespace floating_damage
                     .blocked = number.blocked,
                     .limb = number.limb,
                     .fatal = number.fatal,
-                    .explosion = _records[number.record].explosion });
+                    .explosion = _records[number.record].explosion,
+                    .point = point.rule,
+                    .bone = point.bone });
         }
     }
 
@@ -143,8 +146,8 @@ namespace floating_damage
 
     /**
      * Gathers this frame's Ticks into their streams, aged by the frame's game time, and spawns the numbers they show, each
-     * at its Target's torso taken now; one beyond fMaxDistance from the HMD, or hidden from it with bLineOfSight, is
-     * dropped with its amount.
+     * at its Target's torso, or above its head with sAnchor head, taken now; one beyond fMaxDistance from the HMD, or
+     * hidden from it with bLineOfSight, is dropped with its amount.
      */
     void FloatingDamageVR::spawnTickNumbers()
     {
@@ -165,7 +168,8 @@ namespace floating_damage
                 const auto it = _streamTargets.find(number.target);
                 const auto ref = it != _streamTargets.end() ? it->second.get() : nullptr;
                 const auto target = ref ? ref->As<RE::Actor>() : nullptr;
-                const auto at = target ? torsoPoint(*target) : RE::NiPoint3{};
+                const auto point = target ? streamSpawnPoint(*target, g_config.anchor) : SpawnPoint{};
+                const auto& at = point.at;
                 if (!target || !withinDistance(at, hmd, g_config.maxDistance)) {
                     ++_captureStats.ticksOutOfRange;
                     continue;
@@ -180,7 +184,9 @@ namespace floating_damage
                         .source = number.source,
                         .hits = number.ticks,
                         .amount = number.amount,
-                        .fatal = number.fatal });
+                        .fatal = number.fatal,
+                        .point = point.rule,
+                        .bone = point.bone });
             }
         }
         // the Targets of streams that ended

@@ -10,8 +10,52 @@ namespace floating_damage
     {
         // game units in a meter
         constexpr float UNITS_PER_METER = 70.0f;
-        // a Target with no 3D bound: about the torso's height above its feet
+        // a Target with no 3D bound: about the torso's height above its feet, and a little over a human's head
         constexpr float TORSO_HEIGHT = 60.0f;
+        constexpr float HEAD_HEIGHT = 140.0f;
+        // game units from a head bone, or the highest bone, up to the spawn point, at the bone's scale: a human's crown is
+        // 10-14 above its Head bone, a Protectron's dome as much above its HeadNod
+        constexpr float HEAD_CLEARANCE = 20.0f;
+        // the head bones looked up, in order: Head (humans, creatures), HeadNod (the Protectron and the Sentry Bot)
+        constexpr std::array HEAD_BONES{ "Head", "HeadNod" };
+
+        /**
+         * The highest node at or under a bone, skipping hidden subtrees and geometry: the top of a skeleton as it is posed
+         * now. Node positions, unlike bounds, are neither swollen by effect particles nor left at a skinned mesh's bind pose.
+         */
+        RE::NiAVObject* highestNode(RE::NiAVObject& object)
+        {
+            if (object.GetAppCulled() || object.IsGeometry()) {
+                return nullptr;
+            }
+            auto highest = &object;
+            if (const auto node = object.IsNode()) {
+                for (const auto& child : node->children) {
+                    if (const auto childHighest = child ? highestNode(*child) : nullptr; childHighest && childHighest->world.translate.z > highest->world.translate.z) {
+                        highest = childHighest;
+                    }
+                }
+            }
+            return highest;
+        }
+
+        /**
+         * The skeleton's COM bone under a 3D root, if it has one (a Mole Rat's skeleton has none).
+         */
+        RE::NiAVObject* comBone(RE::NiAVObject& root)
+        {
+            // made on first use, on the game thread: the game's string pool does not exist when the DLL loads
+            static const RE::BSFixedString COM_BONE("COM");
+            return root.GetObjectByName(COM_BONE);
+        }
+
+        /**
+         * A point HEAD_CLEARANCE straight up from a bone, at the bone's scale.
+         */
+        RE::NiPoint3 aboveBone(const RE::NiAVObject& bone)
+        {
+            return bone.world.translate + RE::NiPoint3{ 0.0f, 0.0f, HEAD_CLEARANCE * bone.world.scale };
+        }
     }
 
     /**
@@ -19,27 +63,79 @@ namespace floating_damage
      * position while it has no 3D. The bone comes first because a burning actor's fire particles hang under its 3D root and
      * swell the bound: a raider's bound center rose from 65 to 210 units above its feet while it burned.
      */
-    RE::NiPoint3 torsoPoint(const RE::Actor& target)
+    SpawnPoint torsoPoint(const RE::Actor& target)
     {
         if (const auto root = target.Get3D()) {
-            // made on first use, on the game thread: the game's string pool does not exist when the DLL loads
-            static const RE::BSFixedString COM_BONE("COM");
-            if (const auto com = root->GetObjectByName(COM_BONE)) {
-                return com->world.translate;
+            if (const auto com = comBone(*root)) {
+                return { com->world.translate, PointRule::ComBone, "COM" };
             }
             if (root->worldBound.fRadius > 0.0f) {
-                return root->worldBound.center;
+                return { root->worldBound.center, PointRule::BoundCenter };
             }
         }
-        return target.data.location + RE::NiPoint3{ 0.0f, 0.0f, TORSO_HEIGHT };
+        return { target.data.location + RE::NiPoint3{ 0.0f, 0.0f, TORSO_HEIGHT }, PointRule::Position };
     }
 
     /**
-     * A Hit's spawn point: its impact, or for an explosion, which reports none, the Target's torso.
+     * Above the Target's head: HEAD_CLEARANCE straight up from its head bone (Head, else HeadNod), at the bone's scale. A
+     * Target with neither (a Mister Handy, an Eyebot, a robot built without a head) takes the clearance above its highest
+     * bone under COM, as posed now, over its COM; one with no bones the top of its world bound; one with no 3D a head's
+     * height above its position. Bounds come last: a burning actor's fire particles swell the root's, and skinned meshes'
+     * stay at their bind pose (an Eyebot's body mesh: radius 71, its center 33 units off the body).
      */
-    RE::NiPoint3 hitSpawnPoint(const RE::Actor& target, const HitNumber& number)
+    SpawnPoint headPoint(const RE::Actor& target)
     {
-        return number.hasImpact ? toNiPoint3(number.impact) : torsoPoint(target);
+        const auto root = target.Get3D();
+        if (!root) {
+            return { target.data.location + RE::NiPoint3{ 0.0f, 0.0f, HEAD_HEIGHT }, PointRule::Position };
+        }
+        // made on first use, on the game thread: the game's string pool does not exist when the DLL loads
+        static const auto HEAD_BONE_NAMES = [] {
+            std::array<RE::BSFixedString, HEAD_BONES.size()> names;
+            for (std::size_t i = 0; i < HEAD_BONES.size(); ++i) {
+                names[i] = RE::BSFixedString(HEAD_BONES[i]);
+            }
+            return names;
+        }();
+        for (std::size_t i = 0; i < HEAD_BONES.size(); ++i) {
+            if (const auto bone = root->GetObjectByName(HEAD_BONE_NAMES[i])) {
+                return { aboveBone(*bone), PointRule::HeadBone, HEAD_BONES[i] };
+            }
+        }
+        if (const auto com = comBone(*root)) {
+            if (const auto top = highestNode(*com)) {
+                // over the body's center: the highest bone may be an eye stalk or an arm, off to one side
+                auto at = aboveBone(*top);
+                at.x = com->world.translate.x;
+                at.y = com->world.translate.y;
+                return { at, PointRule::TopBone, top->name.c_str() };
+            }
+        }
+        if (root->worldBound.fRadius > 0.0f) {
+            return { root->worldBound.center + RE::NiPoint3{ 0.0f, 0.0f, root->worldBound.fRadius }, PointRule::BoundTop };
+        }
+        return { target.data.location + RE::NiPoint3{ 0.0f, 0.0f, HEAD_HEIGHT }, PointRule::Position };
+    }
+
+    /**
+     * A Hit's spawn point: above the Target's head with the head anchor; else its impact, or for an explosion, which reports
+     * none, the Target's torso.
+     */
+    SpawnPoint hitSpawnPoint(const RE::Actor& target, const HitNumber& number, const NumberAnchor anchor)
+    {
+        if (anchor == NumberAnchor::Head) {
+            return headPoint(target);
+        }
+        return number.hasImpact ? SpawnPoint{ toNiPoint3(number.impact), PointRule::Impact } : torsoPoint(target);
+    }
+
+    /**
+     * A Tick stream's number's spawn point, taken fresh for each number: above the Target's head with the head anchor, else
+     * its torso.
+     */
+    SpawnPoint streamSpawnPoint(const RE::Actor& target, const NumberAnchor anchor)
+    {
+        return anchor == NumberAnchor::Head ? headPoint(target) : torsoPoint(target);
     }
 
     /**
@@ -49,5 +145,28 @@ namespace floating_damage
     {
         const float maxUnits = maxMeters * UNITS_PER_METER;
         return (point - hmd).SqrLength() <= maxUnits * maxUnits;
+    }
+
+    /**
+     * A rule's name in the devbench state.
+     */
+    const char* pointRuleName(const PointRule rule)
+    {
+        switch (rule) {
+        case PointRule::Impact:
+            return "impact";
+        case PointRule::ComBone:
+            return "comBone";
+        case PointRule::BoundCenter:
+            return "boundCenter";
+        case PointRule::HeadBone:
+            return "headBone";
+        case PointRule::TopBone:
+            return "topBone";
+        case PointRule::BoundTop:
+            return "boundTop";
+        default:
+            return "position";
+        }
     }
 }

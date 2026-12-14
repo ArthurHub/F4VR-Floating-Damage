@@ -28,6 +28,7 @@ v1 is measured, checked in the headset, and documented for release.
     - the player's thrown grenade and a mine show their number at the Target's torso, the Source class `player` in devbench `state`'s recent numbers ([11](11-hits-become-damage-numbers.md));
     - with `sSources` = `allies`, a companion recruited through dialogue (Dogmeat or a human companion, not the console's `setplayerteammate`) shows its shots, and its mine reports it as `ally` in `state`; dismissed, its Hits stop showing ([11](11-hits-become-damage-numbers.md));
     - with `bLineOfSight` on, aiming down the sights (the gun or a scope in front of the eye) still shows the player's numbers, and a Target half behind low cover (a waist-high crate) shows a Hit on its visible part but not one on a hidden part; with real HMD heights, not the 111 units the agent's runs had with the headset off ([13](13-line-of-sight.md));
+    - with `sAnchor` = `head`, numbers read as above the head, neither in the face nor floating far off: 20 units (about 29 cm) over the head bone of a human, a Deathclaw, a Mole Rat and a Protectron; over the highest bone (an eye stalk, an antenna) of a Mister Handy and an Eyebot; and check a Sentry Bot, whose `HeadNod` sits low in its tall body ([14](14-head-anchor.md));
     - any check an earlier ticket lists as not staged by its agent.
 - **Docs:**
   - CLAUDE.md: the one-paragraph description of the mod, and a component row each for Capture, Aggregation, Number pool and Renderer;

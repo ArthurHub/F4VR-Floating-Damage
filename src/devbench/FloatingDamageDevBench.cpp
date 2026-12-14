@@ -118,6 +118,14 @@ namespace floating_damage
         }
 
         /**
+         * A spawn point's bone name, null for a rule with no bone.
+         */
+        nlohmann::json boneJson(const std::string& bone)
+        {
+            return bone.empty() ? nlohmann::json(nullptr) : nlohmann::json(bone);
+        }
+
+        /**
          * Where a recent number came from, as JSON: null for a test number of spawn.
          */
         nlohmann::json originJson(const std::optional<NumberOrigin>& origin)
@@ -133,7 +141,31 @@ namespace floating_damage
                 { "blocked", origin->blocked },
                 { "limb", origin->limb },
                 { "fatal", origin->fatal },
-                { "explosion", origin->explosion } };
+                { "explosion", origin->explosion },
+                { "point", pointRuleName(origin->point) },
+                { "bone", boneJson(origin->bone) } };
+        }
+
+        /**
+         * A spawn point as JSON: where it is, the rule that placed it, and the bone for a bone's rule.
+         */
+        nlohmann::json pointJson(const SpawnPoint& point)
+        {
+            return { { "at", { point.at.x, point.at.y, point.at.z } }, { "rule", pointRuleName(point.rule) }, { "bone", boneJson(point.bone) } };
+        }
+
+        /**
+         * The reference a `ref` argument names (its form ID in hex), or an error.
+         */
+        RE::TESObjectREFR& refArgument(const nlohmann::json& args)
+        {
+            const auto formID = static_cast<std::uint32_t>(std::stoul(devbench::argString(args, "ref"), nullptr, 16));
+            const auto form = RE::TESForm::GetFormByID(formID);
+            const auto ref = form ? form->As<RE::TESObjectREFR>() : nullptr;
+            if (!ref) {
+                throw std::invalid_argument(std::format("no reference {:#x}", formID));
+            }
+            return *ref;
         }
 
         /**
@@ -347,22 +379,18 @@ namespace floating_damage
         }
 
         /**
-         * Runs the line-of-sight test from the HMD to a reference's torso (an actor's, as a Tick number's spawn point) and
-         * reports what each of its rays hit, optionally with another collision filter than the mod's.
+         * Runs the line-of-sight test from the HMD to a reference's Tick number spawn point (an actor's torso, or above its
+         * head with sAnchor head) and reports what each of its rays hit, optionally with another collision filter than the
+         * mod's.
          */
         nlohmann::json testSight(const nlohmann::json& args)
         {
-            const auto formID = static_cast<std::uint32_t>(std::stoul(devbench::argString(args, "ref"), nullptr, 16));
-            const auto form = RE::TESForm::GetFormByID(formID);
-            const auto ref = form ? form->As<RE::TESObjectREFR>() : nullptr;
-            if (!ref) {
-                throw std::invalid_argument(std::format("no reference {:#x}", formID));
-            }
+            auto& ref = refArgument(args);
             const auto filterArg = devbench::argString(args, "filter");
             const auto filter = filterArg.empty() ? SIGHT_FILTER : static_cast<std::uint32_t>(std::stoul(filterArg, nullptr, 16));
 
-            const auto actor = ref->As<RE::Actor>();
-            const auto to = actor ? torsoPoint(*actor) : ref->data.location;
+            const auto actor = ref.As<RE::Actor>();
+            const auto to = actor ? streamSpawnPoint(*actor, g_config.anchor).at : ref.data.location;
             const auto from = hmdPosition();
             SightProbe probe;
             const bool clear = hasLineOfSight(from, to, &probe, filter);
@@ -376,6 +404,29 @@ namespace floating_damage
                 { "from", { from.x, from.y, from.z } },
                 { "to", { to.x, to.y, to.z } } };
         }
+
+        /**
+         * A reference's spawn points as the mod finds them now (its torso, above its head), beside its 3D root's world bound
+         * and scale and its position, to check which rule a kind of Target takes.
+         */
+        nlohmann::json describeAnchor(const nlohmann::json& args)
+        {
+            auto& ref = refArgument(args);
+            const auto actor = ref.As<RE::Actor>();
+            if (!actor) {
+                throw std::invalid_argument(std::format("{:#x} is not an actor", ref.GetFormID()));
+            }
+            const auto& position = actor->data.location;
+            nlohmann::json bound = nullptr;
+            if (const auto root = actor->Get3D()) {
+                const auto& worldBound = root->worldBound;
+                bound = { { "center", { worldBound.center.x, worldBound.center.y, worldBound.center.z } }, { "radius", worldBound.fRadius }, { "scale", root->world.scale } };
+            }
+            return { { "torso", pointJson(torsoPoint(*actor)) },
+                { "head", pointJson(headPoint(*actor)) },
+                { "bound", bound },
+                { "position", { position.x, position.y, position.z } } };
+        }
     }
 
     /**
@@ -386,8 +437,9 @@ namespace floating_damage
         // an agent picks the mod's tool by this line, so name the features someone would ask about
         devbench::setToolDescription(
             "FloatingDamageVR: floating damage numbers over actors hit in VR - the capture of Hits (TESHitEvent sink, queue, Source class, sSources filter, "
-            "pellet merging) and of damage over time (HandleHealthDamage vtable patch, Ticks of fire, poison and bleed gathered into streams), the line-of-sight and distance "
-            "checks at spawn (raycast from the HMD), the number pool (live numbers per Target, limits, eviction), their draw, and test numbers spawned in front of the HMD");
+            "pellet merging) and of damage over time (HandleHealthDamage vtable patch, Ticks of fire, poison and bleed gathered into streams), spawn points (impact, torso, "
+            "above the head: head bones per kind of actor), the line-of-sight and distance checks at spawn (raycast from the HMD), the number pool (live numbers per Target, "
+            "limits, eviction), their draw, and test numbers spawned in front of the HMD");
         // the config's main section is [General], not the mod's name, which devbench's config actions default to
         devbench::setDefaultConfigSection(Config::DEFAULT_SECTION);
 
@@ -403,17 +455,26 @@ namespace floating_damage
             .handler = spawnTestNumbers });
 
         devbench::addAction({ .name = "sight",
-            .description = "sight: the bLineOfSight test from the HMD to a reference's torso: clear, the casts made, coverAt (game units from the HMD), the line's "
-                           "length, and each cast's hit (cover, see-through or body, its collision layer and distance)",
-            .arguments = { { "ref", devbench::argument("string", "sight: the reference's form ID in hex") },
+            .description = "sight: the bLineOfSight test from the HMD to a reference's Tick spawn point (its torso, above its head with sAnchor head): clear, the "
+                           "casts made, coverAt (game units from the HMD), the line's length, and each cast's hit (cover, see-through or body, its collision layer "
+                           "and distance)",
+            .arguments = { { "ref", devbench::argument("string", "sight, anchor: the reference's form ID in hex") },
                 { "filter", devbench::argument("string", "sight: a collision filter word in hex to cast with instead of the mod's 0x02420028") } },
             .handler = testSight });
+
+        devbench::addAction({ .name = "anchor",
+            .description = "anchor: an actor's spawn points now, each its point (at), rule (comBone, boundCenter, headBone, topBone: the highest bone under COM, "
+                           "boundTop, position: no 3D) and bone: torso (Tick numbers and explosions with sAnchor hit) and head (every number with sAnchor head); with its 3D "
+                           "root's world bound and scale, and its position",
+            .arguments = { { "ref", devbench::argument("string", "sight, anchor: the reference's form ID in hex") } },
+            .handler = describeAnchor });
 
         devbench::setStateProvider<ModState>(
             "numbers: live (counting toward the limits) and evicting (fading out after a limit) counts, listed, perTarget counts (targets as hex keys; spawn's "
             "fake ones are 0xffff0001 up), and list (up to 100, oldest first: serial, value, target, age in game seconds, alpha, evicted); recent: the last 8 "
             "spawned, newest first (value, target, crit, sneak, position after the lift, color, size, origin: null for a test number, else sourceClass (player, "
-            "ally, other, none), source, hits merged, amount and blocked before rounding, limb, fatal, explosion); capture: records drained this frame (depth), "
+            "ally, other, none), source, hits merged, amount and blocked before rounding, limb, fatal, explosion, point: the rule that placed it, as anchor names "
+            "them, plus impact, and bone); capture: records drained this frame (depth), "
             "the last frame with any (lastDepth, lastDepthFramesAgo), and since the session loaded the Hits seen, numbers shown and records dropped by "
             "reason (outOfRange: beyond fMaxDistance, outOfSight: cover between the HMD and the spawn point, with bLineOfSight); recent origin.kind is hit or tick (for a tick, "
             "hits is the Ticks gathered); streams: the open Tick streams (target, source, sourceClass, "

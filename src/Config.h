@@ -9,7 +9,7 @@
 namespace floating_damage
 {
     /**
-     * Where a Hit's Damage Number spawns (sAnchor): at the impact, or above the Target's head.
+     * Where a Damage Number spawns (sAnchor): at the impact (a Tick stream's at the torso), or above the Target's head.
      */
     enum class NumberAnchor : std::uint8_t
     {

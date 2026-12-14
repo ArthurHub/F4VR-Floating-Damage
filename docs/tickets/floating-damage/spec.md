@@ -127,7 +127,8 @@ Checked once, when a number spawns; a number that fails spawns nothing, and a st
 - **A Hit:** at `impactData.location` (the anchor `hit`). An explosion's location is (0,0,0), so it falls back to the Target's torso.
 - **With `sAnchor` = `head`:** above the Target's head, for every Hit.
 - **A stream's numbers:** at the torso fallback, or above the head with the anchor, taken fresh for each number ([07](issues/07-dot-tick-grouping.md)).
-- **The torso:** the center of the Target's 3D world bound. **Above the head:** the Target's head node, else the top of its world bound (a spec check).
+- **The torso:** the skeleton's `COM` bone, else the center of the Target's 3D world bound ([12](issues/12-ticks-become-damage-numbers.md)).
+- **Above the head** (a spec check answered in [14](issues/14-head-anchor.md)): 20 units (times the bone's scale) straight up from the head bone, `Head` (humans, creatures) else `HeadNod` (Protectron, Sentry Bot). A Target with neither (Mister Handy, Eyebot, a robot built without a head) takes 20 units over its highest bone under `COM`, above the `COM`. The top of the world bound is the last resort, for a Target with no `COM`: a burning actor's fire particles swell the bound, and skinned meshes' bounds stay at their bind pose.
 - **Lift:** each spawn point moves `fLiftCm` (11 cm, 8 game units) toward the HMD, so a number at the hit does not clip into the Target.
 
 ### Motion

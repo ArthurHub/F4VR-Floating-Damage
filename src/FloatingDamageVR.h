@@ -7,6 +7,7 @@
 #include "numbers/NumberPool.h"
 #include "numbers/TickStreams.h"
 #include "render/NumberRenderer.h"
+#include "render/SpawnPoint.h"
 
 namespace floating_damage
 {
@@ -27,6 +28,9 @@ namespace floating_damage
         int limb = NO_LIMB;
         bool fatal = false;
         bool explosion = false;
+        // the rule that placed its spawn point, and the bone for a bone's rule
+        PointRule point = PointRule::Impact;
+        std::string bone;
     };
 
     /**
