@@ -6,7 +6,8 @@
 #include "vr/game/VRPlayerNodes.h"
 
 // The mod's devbench tool: its description, the `spawn` action that places test numbers in front of the HMD, and the
-// state (the config as read, the pool's live numbers, the recent spawns, the clock and the layer drawn to).
+// state (the config as read, the pool's live numbers, the recent spawns and their origin, the capture's counts, the clock
+// and the layer drawn to).
 namespace floating_damage
 {
     namespace
@@ -25,6 +26,8 @@ namespace floating_damage
             NumberAnchor anchor = NumberAnchor::Hit;
             float sizeGrowth = 0.0f;
             bool hideBehindWorld = false;
+            bool mergePellets = false;
+            float maxDistance = 0.0f;
         };
 
         struct NumberRow
@@ -47,6 +50,7 @@ namespace floating_damage
             Vec3 position;
             std::array<int, 4> color{};
             float size = 0.0f;
+            std::optional<NumberOrigin> origin;
         };
 
         /**
@@ -61,6 +65,7 @@ namespace floating_damage
             std::map<TargetKey, std::pair<int, int>> perTarget;
             std::vector<NumberRow> numbers;
             std::vector<RecentRow> recent;
+            CaptureStats capture;
             float frameDelta = 0.0f;
             double gameTime = 0.0;
             bool paused = false;
@@ -85,9 +90,41 @@ namespace floating_damage
             return anchor == NumberAnchor::Head ? "head" : "hit";
         }
 
+        const char* toWord(const SourceClass source)
+        {
+            switch (source) {
+            case SourceClass::Player:
+                return "player";
+            case SourceClass::Ally:
+                return "ally";
+            case SourceClass::Other:
+                return "other";
+            default:
+                return "none";
+            }
+        }
+
         std::string targetName(const TargetKey target)
         {
             return std::format("{:#x}", target);
+        }
+
+        /**
+         * Where a recent number came from, as JSON: null for a test number of spawn.
+         */
+        nlohmann::json originJson(const std::optional<NumberOrigin>& origin)
+        {
+            if (!origin) {
+                return nullptr;
+            }
+            return { { "sourceClass", toWord(origin->sourceClass) },
+                { "source", std::format("{:#x}", origin->source) },
+                { "hits", origin->hits },
+                { "amount", origin->amount },
+                { "blocked", origin->blocked },
+                { "limb", origin->limb },
+                { "fatal", origin->fatal },
+                { "explosion", origin->explosion } };
         }
 
         /**
@@ -115,7 +152,8 @@ namespace floating_damage
         {
             const auto& mod = g_floatingDamage;
             const auto settings = poolSettings();
-            state.config = { g_config.enabled, g_config.sources, g_config.anchor, g_config.sizeGrowth, g_config.hideBehindWorld };
+            state.config = { g_config.enabled, g_config.sources, g_config.anchor, g_config.sizeGrowth, g_config.hideBehindWorld, g_config.mergePellets, g_config.maxDistance };
+            state.capture = mod.captureStats();
 
             const auto& numbers = mod.pool().numbers();
             state.live = 0;
@@ -133,9 +171,16 @@ namespace floating_damage
             }
 
             state.recent.clear();
-            for (const auto& [number, color] : mod.recentNumbers()) {
-                state.recent.push_back(
-                    { number.serial, number.value, number.target, number.crit, number.sneak, number.origin, color.bytes(), numberSize(number.value, number.crit, settings) });
+            for (const auto& [number, color, origin] : mod.recentNumbers()) {
+                state.recent.push_back({ number.serial,
+                    number.value,
+                    number.target,
+                    number.crit,
+                    number.sneak,
+                    number.origin,
+                    color.bytes(),
+                    numberSize(number.value, number.crit, settings),
+                    origin });
             }
 
             state.frameDelta = mod.lastFrameDelta();
@@ -173,11 +218,29 @@ namespace floating_damage
                     { "sneak", row.sneak },
                     { "position", { row.position.x, row.position.y, row.position.z } },
                     { "color", std::format("#{:02X}{:02X}{:02X}", row.color[0], row.color[1], row.color[2]) },
-                    { "size", row.size } });
+                    { "size", row.size },
+                    { "origin", originJson(row.origin) } });
             }
+
+            const auto& capture = state.capture;
+            const auto& hits = capture.hits;
+            const nlohmann::json captureJson{ { "depth", capture.depth },
+                { "lastDepth", capture.lastDepth },
+                { "lastDepthFramesAgo", capture.lastDepthFrame == 0 ? -1 : static_cast<std::int64_t>(capture.frame - capture.lastDepthFrame) },
+                { "hits", hits.records },
+                { "shown", hits.shown },
+                { "dropped",
+                    { { "noPlayer", capture.noPlayer },
+                        { "unresolved", capture.unresolved },
+                        { "disabled", hits.disabled },
+                        { "sources", hits.sources },
+                        { "deadBefore", hits.deadBefore },
+                        { "zero", hits.zero },
+                        { "outOfRange", capture.outOfRange } } } };
 
             return { { "numbers", { { "live", state.live }, { "evicting", state.evicting }, { "listed", state.numbers.size() }, { "perTarget", perTarget }, { "list", numbers } } },
                 { "recent", recent },
+                { "capture", captureJson },
                 { "clock", { { "frameDelta", state.frameDelta }, { "gameTime", state.gameTime }, { "paused", state.paused } } },
                 { "render", { { "layer", state.occluded ? "occluded" : "onTop" }, { "drawn", state.drawn } } },
                 { "config",
@@ -185,7 +248,9 @@ namespace floating_damage
                         { "sources", toWord(state.config.sources) },
                         { "anchor", toWord(state.config.anchor) },
                         { "sizeGrowth", state.config.sizeGrowth },
-                        { "hideBehindWorld", state.config.hideBehindWorld } } } };
+                        { "hideBehindWorld", state.config.hideBehindWorld },
+                        { "mergePellets", state.config.mergePellets },
+                        { "maxDistance", state.config.maxDistance } } } };
         }
 
         /**
@@ -236,8 +301,8 @@ namespace floating_damage
     {
         // an agent picks the mod's tool by this line, so name the features someone would ask about
         devbench::setToolDescription(
-            "FloatingDamageVR: floating damage numbers over actors hit in VR - the number pool (live numbers per Target, limits, eviction), their draw, and test "
-            "numbers spawned in front of the HMD");
+            "FloatingDamageVR: floating damage numbers over actors hit in VR - the capture of Hits (TESHitEvent sink, queue, Source class, sSources filter, "
+            "pellet merging), the number pool (live numbers per Target, limits, eviction), their draw, and test numbers spawned in front of the HMD");
         // the config's main section is [General], not the mod's name, which devbench's config actions default to
         devbench::setDefaultConfigSection(Config::DEFAULT_SECTION);
 
@@ -255,9 +320,12 @@ namespace floating_damage
         devbench::setStateProvider<ModState>(
             "numbers: live (counting toward the limits) and evicting (fading out after a limit) counts, listed, perTarget counts (targets as hex keys; spawn's "
             "fake ones are 0xffff0001 up), and list (up to 100, oldest first: serial, value, target, age in game seconds, alpha, evicted); recent: the last 8 "
-            "spawned, newest first (value, target, crit, sneak, position after the lift, color, size); clock: frameDelta and gameTime (game seconds the numbers "
-            "aged, 0 a frame while paused), paused; render: layer (onTop or occluded, by bHideBehindWorld), drawn last frame; config: enabled, sources, anchor, "
-            "sizeGrowth (effective), hideBehindWorld, as the mod read them",
+            "spawned, newest first (value, target, crit, sneak, position after the lift, color, size, origin: null for a test number, else sourceClass (player, "
+            "ally, other, none), source, hits merged, amount and blocked before rounding, limb, fatal, explosion); capture: records drained this frame (depth), "
+            "the last frame with any (lastDepth, lastDepthFramesAgo), and since the session loaded the Hits seen, numbers shown and records dropped by "
+            "reason; clock: frameDelta and gameTime (game seconds the numbers aged, 0 a frame while paused), paused; render: layer (onTop or occluded, by bHideBehindWorld), drawn "
+            "last frame; config: enabled, sources, anchor, "
+            "sizeGrowth (effective), hideBehindWorld, mergePellets, maxDistance (m), as the mod read them",
             captureState,
             stateJson);
     }

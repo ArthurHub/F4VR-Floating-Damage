@@ -4,19 +4,10 @@
 #include "core/common/CommonUtils.h"
 #include "core/config/ConfigBase.h"
 #include "core/render/Color.h"
+#include "numbers/DamageRecord.h"
 
 namespace floating_damage
 {
-    /**
-     * Whose damage shows (sSources): the player's alone, the player's and the allies', or every Source's, no Source included.
-     */
-    enum class ShownSources : std::uint8_t
-    {
-        Player,
-        Allies,
-        Everyone
-    };
-
     /**
      * Where a Hit's Damage Number spawns (sAnchor): at the impact, or above the Target's head.
      */

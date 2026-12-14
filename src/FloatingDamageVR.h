@@ -1,19 +1,57 @@
 #pragma once
 
 #include "Config.h"
+#include "capture/DamageCapture.h"
 #include "core/ModBase.h"
+#include "numbers/HitAggregation.h"
 #include "numbers/NumberPool.h"
 #include "render/NumberRenderer.h"
 
 namespace floating_damage
 {
     /**
-     * A number as it spawned, kept for the devbench state: the number and the color it took.
+     * Where a game-made number came from, kept for the devbench state so a fight's numbers can be checked against its Hits.
+     */
+    struct NumberOrigin
+    {
+        SourceClass sourceClass = SourceClass::None;
+        std::uint32_t source = 0;
+        // the Hits it merges, and their exact health damage and Blocked Damage before rounding
+        int hits = 1;
+        float amount = 0.0f;
+        float blocked = 0.0f;
+        int limb = NO_LIMB;
+        bool fatal = false;
+        bool explosion = false;
+    };
+
+    /**
+     * A number as it spawned, kept for the devbench state: the number, the color it took, and its origin (none for a test
+     * number of devbench's spawn).
      */
     struct RecentNumber
     {
         DamageNumber number;
         render::Color color;
+        std::optional<NumberOrigin> origin;
+    };
+
+    /**
+     * What the capture's records came to since the session loaded, for the devbench state.
+     */
+    struct CaptureStats
+    {
+        // records drained this frame, and in the last frame that had any, and that frame's number
+        int depth = 0;
+        int lastDepth = 0;
+        std::uint64_t lastDepthFrame = 0;
+        std::uint64_t frame = 0;
+        HitCounts hits;
+        // records dropped before the aggregation: no player loaded, or a Target handle that no longer resolves
+        int noPlayer = 0;
+        int unresolved = 0;
+        // numbers dropped at spawn: beyond fMaxDistance
+        int outOfRange = 0;
     };
 
     class FloatingDamageVR : public ModBase
@@ -24,9 +62,14 @@ namespace floating_damage
             : ModBase(Version::PROJECT, Version::NAME, &g_config, { .trampolineAllocationSize = 64, .setupMainGameLoop = true })
         {}
 
-        void spawnNumber(const SpawnRequest& request);
+        void spawnNumber(const SpawnRequest& request, const std::optional<NumberOrigin>& origin = std::nullopt);
 
         // game thread: what the devbench state reads
+        const CaptureStats& captureStats() const
+        {
+            return _captureStats;
+        }
+
         const NumberPool& pool() const
         {
             return _pool;
@@ -59,10 +102,18 @@ namespace floating_damage
         virtual void onFrameUpdate() override;
 
     private:
+        void drainCapture(bool playerLoaded);
+        void spawnHitNumbers();
+
         // the numbers spawned last, newest first, at most this many
         static constexpr std::size_t RECENT_NUMBERS = 8;
 
         // game thread
+        // this frame's drained records, and the plain records of those whose Target resolved, beside that Target
+        std::vector<CapturedRecord> _drained;
+        std::vector<DamageRecord> _records;
+        std::vector<RE::NiPointer<RE::Actor>> _targets;
+        CaptureStats _captureStats;
         NumberPool _pool;
         NumberRenderer _renderer;
         std::deque<RecentNumber> _recent;

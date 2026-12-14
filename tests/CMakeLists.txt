@@ -12,8 +12,10 @@ if(NOT TARGET F4CF::test_main)
 endif()
 
 add_executable(${PROJECT_NAME}_tests
+  numbers/HitAggregationTests.cpp
   numbers/NumberPoolTests.cpp
   # the plain-std sources under test, as ${SOURCE_DIR}/<area>/<file>.cpp
+  ${SOURCE_DIR}/numbers/HitAggregation.cpp
   ${SOURCE_DIR}/numbers/NumberPool.cpp
 )
 

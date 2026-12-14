@@ -24,6 +24,8 @@ v1 is measured, checked in the headset, and documented for release.
     - a Molotov thrown by the player shows about one number a second ([12](12-ticks-become-damage-numbers.md));
     - a sneak attack shows `SNEAK` and a VATS crit `CRIT`; an aimed headshot shows `HEAD` and an arm shot `ARM` ([15](15-text-tags-and-blocked-damage.md));
     - a crit with a laser still shows `cCrit` ([16](16-damage-type-colors.md));
+    - the player's thrown grenade and a mine show their number at the Target's torso, the Source class `player` in devbench `state`'s recent numbers ([11](11-hits-become-damage-numbers.md));
+    - with `sSources` = `allies`, a companion recruited through dialogue (Dogmeat or a human companion, not the console's `setplayerteammate`) shows its shots, and its mine reports it as `ally` in `state`; dismissed, its Hits stop showing ([11](11-hits-become-damage-numbers.md));
     - any check an earlier ticket lists as not staged by its agent.
 - **Docs:**
   - CLAUDE.md: the one-paragraph description of the mod, and a component row each for Capture, Aggregation, Number pool and Renderer;
