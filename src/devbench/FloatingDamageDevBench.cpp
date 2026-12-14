@@ -1,0 +1,264 @@
+#include "FloatingDamageDevBench.h"
+
+#include "FloatingDamageVR.h"
+#include "core/devbench/DevBench.h"
+#include "game/GameClock.h"
+#include "vr/game/VRPlayerNodes.h"
+
+// The mod's devbench tool: its description, the `spawn` action that places test numbers in front of the HMD, and the
+// state (the config as read, the pool's live numbers, the recent spawns, the clock and the layer drawn to).
+namespace floating_damage
+{
+    namespace
+    {
+        // the keys of the fake Targets `spawn` spreads its numbers over, from 1 up; no real form ID is this high
+        constexpr TargetKey FAKE_TARGET_BASE = 0xFFFF0000u;
+        constexpr int MAX_SPAWN_COUNT = 200;
+        constexpr int MAX_FAKE_TARGETS = 30;
+        // live numbers listed one by one in the state, past which only the counts show
+        constexpr std::size_t MAX_LISTED_NUMBERS = 100;
+
+        struct ConfigState
+        {
+            bool enabled = false;
+            ShownSources sources = ShownSources::Player;
+            NumberAnchor anchor = NumberAnchor::Hit;
+            float sizeGrowth = 0.0f;
+            bool hideBehindWorld = false;
+        };
+
+        struct NumberRow
+        {
+            std::uint32_t serial = 0;
+            int value = 0;
+            TargetKey target = 0;
+            float age = 0.0f;
+            float alpha = 0.0f;
+            bool evicted = false;
+        };
+
+        struct RecentRow
+        {
+            std::uint32_t serial = 0;
+            int value = 0;
+            TargetKey target = 0;
+            bool crit = false;
+            bool sneak = false;
+            Vec3 position;
+            std::array<int, 4> color{};
+            float size = 0.0f;
+        };
+
+        /**
+         * What the state shows, copied on the game thread each armed frame: plain values only.
+         */
+        struct ModState
+        {
+            ConfigState config;
+            int live = 0;
+            int evicting = 0;
+            // live and evicting numbers of each Target
+            std::map<TargetKey, std::pair<int, int>> perTarget;
+            std::vector<NumberRow> numbers;
+            std::vector<RecentRow> recent;
+            float frameDelta = 0.0f;
+            double gameTime = 0.0;
+            bool paused = false;
+            bool occluded = false;
+            int drawn = 0;
+        };
+
+        const char* toWord(const ShownSources sources)
+        {
+            switch (sources) {
+            case ShownSources::Allies:
+                return "allies";
+            case ShownSources::Everyone:
+                return "everyone";
+            default:
+                return "player";
+            }
+        }
+
+        const char* toWord(const NumberAnchor anchor)
+        {
+            return anchor == NumberAnchor::Head ? "head" : "hit";
+        }
+
+        std::string targetName(const TargetKey target)
+        {
+            return std::format("{:#x}", target);
+        }
+
+        /**
+         * A number argument, sent as a JSON number or as a numeric string, or the fallback when it is absent.
+         */
+        float argNumber(const nlohmann::json& args, const char* name, const float fallback)
+        {
+            const auto it = args.find(name);
+            if (it == args.end() || it->is_null()) {
+                return fallback;
+            }
+            if (it->is_number()) {
+                return it->get<float>();
+            }
+            if (it->is_string()) {
+                return std::stof(it->get<std::string>());
+            }
+            throw std::invalid_argument(std::format("argument '{}' must be a number", name));
+        }
+
+        /**
+         * Fills the state from the mod, on the game thread.
+         */
+        void captureState(ModState& state)
+        {
+            const auto& mod = g_floatingDamage;
+            const auto settings = poolSettings();
+            state.config = { g_config.enabled, g_config.sources, g_config.anchor, g_config.sizeGrowth, g_config.hideBehindWorld };
+
+            const auto& numbers = mod.pool().numbers();
+            state.live = 0;
+            state.evicting = 0;
+            state.perTarget.clear();
+            state.numbers.clear();
+            for (const auto& number : numbers) {
+                auto& [targetLive, targetEvicting] = state.perTarget[number.target];
+                (number.evicted() ? state.evicting : state.live)++;
+                (number.evicted() ? targetEvicting : targetLive)++;
+                if (state.numbers.size() >= MAX_LISTED_NUMBERS) {
+                    continue;
+                }
+                state.numbers.push_back({ number.serial, number.value, number.target, number.age, numberAlpha(number, settings), number.evicted() });
+            }
+
+            state.recent.clear();
+            for (const auto& [number, color] : mod.recentNumbers()) {
+                state.recent.push_back(
+                    { number.serial, number.value, number.target, number.crit, number.sneak, number.origin, color.bytes(), numberSize(number.value, number.crit, settings) });
+            }
+
+            state.frameDelta = mod.lastFrameDelta();
+            state.gameTime = mod.gameTime();
+            state.paused = game::isPlayerLoaded() && isGamePaused();
+            state.occluded = mod.renderer().occluded();
+            state.drawn = mod.renderer().drawnLastFrame();
+        }
+
+        /**
+         * The state as JSON, on devbench's thread.
+         */
+        nlohmann::json stateJson(const ModState& state)
+        {
+            auto perTarget = nlohmann::json::object();
+            for (const auto& [target, counts] : state.perTarget) {
+                perTarget[targetName(target)] = { { "live", counts.first }, { "evicting", counts.second } };
+            }
+            auto numbers = nlohmann::json::array();
+            for (const auto& row : state.numbers) {
+                numbers.push_back({ { "serial", row.serial },
+                    { "value", row.value },
+                    { "target", targetName(row.target) },
+                    { "age", row.age },
+                    { "alpha", row.alpha },
+                    { "evicted", row.evicted } });
+            }
+
+            auto recent = nlohmann::json::array();
+            for (const auto& row : state.recent) {
+                recent.push_back({ { "serial", row.serial },
+                    { "value", row.value },
+                    { "target", targetName(row.target) },
+                    { "crit", row.crit },
+                    { "sneak", row.sneak },
+                    { "position", { row.position.x, row.position.y, row.position.z } },
+                    { "color", std::format("#{:02X}{:02X}{:02X}", row.color[0], row.color[1], row.color[2]) },
+                    { "size", row.size } });
+            }
+
+            return { { "numbers", { { "live", state.live }, { "evicting", state.evicting }, { "listed", state.numbers.size() }, { "perTarget", perTarget }, { "list", numbers } } },
+                { "recent", recent },
+                { "clock", { { "frameDelta", state.frameDelta }, { "gameTime", state.gameTime }, { "paused", state.paused } } },
+                { "render", { { "layer", state.occluded ? "occluded" : "onTop" }, { "drawn", state.drawn } } },
+                { "config",
+                    { { "enabled", state.config.enabled },
+                        { "sources", toWord(state.config.sources) },
+                        { "anchor", toWord(state.config.anchor) },
+                        { "sizeGrowth", state.config.sizeGrowth },
+                        { "hideBehindWorld", state.config.hideBehindWorld } } } };
+        }
+
+        /**
+         * Spawns test numbers in front of the HMD, at a distance in game units, spread over fake Targets placed side by
+         * side, number i on Target i % targets, each a little off its Target's point so a burst doesn't stack.
+         */
+        nlohmann::json spawnTestNumbers(const nlohmann::json& args)
+        {
+            static std::mt19937 random{ std::random_device{}() };
+
+            const int value = static_cast<int>(std::lround(argNumber(args, "damage", 25.0f)));
+            const int count = std::clamp(static_cast<int>(argNumber(args, "count", 1.0f)), 1, MAX_SPAWN_COUNT);
+            const int targets = std::clamp(static_cast<int>(argNumber(args, "targets", 4.0f)), 1, MAX_FAKE_TARGETS);
+            const float distance = std::clamp(argNumber(args, "distance", 250.0f), 30.0f, 5000.0f);
+
+            const auto hmd = hmdPosition();
+            RE::NiPoint3 forward{ 0.0f, 1.0f, 0.0f };
+            if (const auto nodes = game::getVRPlayerNodes(); nodes && nodes->hmdNode) {
+                // the node's Y axis in the world
+                const auto& rotation = nodes->hmdNode->world.rotate;
+                forward = { rotation.entry[0][1], rotation.entry[1][1], rotation.entry[2][1] };
+            }
+            forward.z = 0.0f;
+            forward.Unitize();
+            const RE::NiPoint3 right{ forward.y, -forward.x, 0.0f };
+
+            std::uniform_real_distribution<float> jitter(-0.05f, 0.05f);
+            for (int i = 0; i < count; ++i) {
+                const int target = i % targets;
+                const float side = (static_cast<float>(target) - static_cast<float>(targets - 1) / 2.0f) * distance * 0.15f;
+                const RE::NiPoint3 offset{ jitter(random), jitter(random), jitter(random) };
+                const auto at = hmd + forward * distance + right * side + RE::NiPoint3{ 0.0f, 0.0f, -10.0f } + offset * distance;
+                g_floatingDamage.spawnNumber({ .value = value,
+                    .position = toVec3(at),
+                    .hmd = toVec3(hmd),
+                    .crit = devbench::argBool(args, "crit"),
+                    .sneak = devbench::argBool(args, "sneak"),
+                    .target = FAKE_TARGET_BASE + static_cast<TargetKey>(target + 1) });
+            }
+            return { { "spawned", count }, { "targets", targets }, { "live", g_floatingDamage.pool().liveCount() } };
+        }
+    }
+
+    /**
+     * Describes the mod to its devbench tool, and adds its actions and state.
+     */
+    void installDevBench()
+    {
+        // an agent picks the mod's tool by this line, so name the features someone would ask about
+        devbench::setToolDescription(
+            "FloatingDamageVR: floating damage numbers over actors hit in VR - the number pool (live numbers per Target, limits, eviction), their draw, and test "
+            "numbers spawned in front of the HMD");
+        // the config's main section is [General], not the mod's name, which devbench's config actions default to
+        devbench::setDefaultConfigSection(Config::DEFAULT_SECTION);
+
+        devbench::addAction({ .name = "spawn",
+            .description = "spawn: test Damage Numbers in front of the HMD, spread over fake Targets side by side (number i on Target i % targets), so both "
+                           "limits can be tried: 40 over 4 Targets meets iMaxTotal, 15 on 1 iMaxPerTarget. They age, drift, fade and evict as real ones",
+            .arguments = { { "damage", devbench::argument("number", "spawn: the value shown, 25 by default") },
+                { "crit", devbench::argument("boolean", "spawn: a critical hit") },
+                { "sneak", devbench::argument("boolean", "spawn: a sneak attack") },
+                { "count", devbench::argument("integer", "spawn: how many numbers, 1 by default, at most 200") },
+                { "targets", devbench::argument("integer", "spawn: how many fake Targets the count is spread over, 4 by default, at most 30") },
+                { "distance", devbench::argument("number", "spawn: game units in front of the HMD, 250 by default (70 a meter)") } },
+            .handler = spawnTestNumbers });
+
+        devbench::setStateProvider<ModState>(
+            "numbers: live (counting toward the limits) and evicting (fading out after a limit) counts, listed, perTarget counts (targets as hex keys; spawn's "
+            "fake ones are 0xffff0001 up), and list (up to 100, oldest first: serial, value, target, age in game seconds, alpha, evicted); recent: the last 8 "
+            "spawned, newest first (value, target, crit, sneak, position after the lift, color, size); clock: frameDelta and gameTime (game seconds the numbers "
+            "aged, 0 a frame while paused), paused; render: layer (onTop or occluded, by bHideBehindWorld), drawn last frame; config: enabled, sources, anchor, "
+            "sizeGrowth (effective), hideBehindWorld, as the mod read them",
+            captureState,
+            stateJson);
+    }
+}

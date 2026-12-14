@@ -12,8 +12,9 @@ if(NOT TARGET F4CF::test_main)
 endif()
 
 add_executable(${PROJECT_NAME}_tests
-  ExampleTests.cpp
+  numbers/NumberPoolTests.cpp
   # the plain-std sources under test, as ${SOURCE_DIR}/<area>/<file>.cpp
+  ${SOURCE_DIR}/numbers/NumberPool.cpp
 )
 
 # No link-time optimization, which the framework's test pieces are not compiled for

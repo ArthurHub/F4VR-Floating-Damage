@@ -17,6 +17,8 @@ v1 is measured, checked in the headset, and documented for release.
 - **Headset checks, by the user:**
   - readability against snow, fog and a bright sky;
   - the damage-type palette;
+  - the look of a Damage Number against the [prototype's](../research/05-prototype/) chosen one: size, drift, fade and the drop shadow, with devbench `spawn` (`damage`, `crit`, `count`, `targets`) in front of the HMD ([10](10-number-pool-and-draw.md));
+  - the crit size: with the defaults every number from 5 damage up is at the 2.2 cap and a crit always is, so a crit is no bigger than another Hit. Kept as the spec has it (the boost before the cap); the other choice is to apply `fCritSizeBoost` after the cap ([10](10-number-pool-and-draw.md));
   - what the earlier tickets left for the player's own weapons:
     - the player's shot shows its number at the impact with the default `sSources` = `player`; the killing shot shows, with its overkill; a shot at the corpse shows nothing ([11](11-hits-become-damage-numbers.md));
     - a Molotov thrown by the player shows about one number a second ([12](12-ticks-become-damage-numbers.md));

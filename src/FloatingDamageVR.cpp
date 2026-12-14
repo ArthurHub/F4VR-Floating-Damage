@@ -1,70 +1,51 @@
 #include "FloatingDamageVR.h"
 
-#include "core/devbench/DevBench.h"
 #include "core/game/GameUtils.h"
 #include "core/game/PlayerNodes.h"
+#include "devbench/FloatingDamageDevBench.h"
+#include "game/GameClock.h"
 
 // F4SE's entry points, which hand its calls to the mod: the framework sets up logging and the config, then calls onModLoaded
 F4CF_PLUGIN_EXPORTS()
 
-namespace
-{
-    using namespace floating_damage;
-
-    /**
-     * The config values the mod's devbench state shows, as the members hold them after the last load, so an agent sees
-     * what the mod read, not only what the file says.
-     */
-    struct ConfigState
-    {
-        bool enabled = false;
-        ShownSources sources = ShownSources::Player;
-        NumberAnchor anchor = NumberAnchor::Hit;
-        float sizeGrowth = 0.0f;
-    };
-
-    /**
-     * The config's word for a choice, as the shipped file writes it.
-     */
-    const char* toWord(const ShownSources sources)
-    {
-        switch (sources) {
-        case ShownSources::Allies:
-            return "allies";
-        case ShownSources::Everyone:
-            return "everyone";
-        default:
-            return "player";
-        }
-    }
-
-    const char* toWord(const NumberAnchor anchor)
-    {
-        return anchor == NumberAnchor::Head ? "head" : "hit";
-    }
-}
-
 namespace floating_damage
 {
     /**
-     * F4SE load, before the game's data loads: register Papyrus functions and install hooks, and describe the mod to its
-     * devbench tool.
+     * The pool's settings as the config has them now.
+     */
+    PoolSettings poolSettings()
+    {
+        return { .lifetime = g_config.lifetime,
+            .driftScale = g_config.driftScale,
+            .evictionFade = g_config.evictionFade,
+            .liftCm = g_config.liftCm,
+            .textScale = g_config.textScale,
+            .sizeGrowth = g_config.sizeGrowth,
+            .critSizeBoost = g_config.critSizeBoost,
+            .maxSize = g_config.maxSize,
+            .maxPerTarget = g_config.maxPerTarget,
+            .maxTotal = g_config.maxTotal };
+    }
+
+    /**
+     * Starts a Damage Number in the pool, on the game thread, and keeps it in the recent numbers the devbench state shows.
+     */
+    void FloatingDamageVR::spawnNumber(const SpawnRequest& request)
+    {
+        const auto number = _pool.spawn(request, poolSettings());
+        _recent.push_front({ number, numberColor(number) });
+        if (_recent.size() > RECENT_NUMBERS) {
+            _recent.pop_back();
+        }
+    }
+
+    /**
+     * F4SE load, before the game's data loads: register Papyrus functions and install hooks, and set up the mod's devbench
+     * tool.
      */
     void FloatingDamageVR::onModLoaded(const F4SE::LoadInterface*)
     {
-        // an agent picks the mod's tool by this line, so name the features someone would ask about
-        devbench::setToolDescription("FloatingDamageVR: TODO what the mod does");
-        // the config's main section is [General], not the mod's name, which devbench's config actions default to
-        devbench::setDefaultConfigSection(Config::DEFAULT_SECTION);
-        devbench::setStateProvider<ConfigState>(
-            "config: enabled, sources and anchor (the words of sSources and sAnchor), sizeGrowth (effective, 0 with bSizeByDamage off), as the mod read them",
-            [](ConfigState& state) {
-                state = { g_config.enabled, g_config.sources, g_config.anchor, g_config.sizeGrowth };
-            },
-            [](const ConfigState& state) -> nlohmann::json {
-                return { { "config",
-                    { { "enabled", state.enabled }, { "sources", toWord(state.sources) }, { "anchor", toWord(state.anchor) }, { "sizeGrowth", state.sizeGrowth } } } };
-            });
+        installDevBench();
     }
 
     /**
@@ -76,23 +57,29 @@ namespace floating_damage
     }
 
     /**
-     * On a new game and on every save load: reset the state of the session before.
+     * On a new game and on every save load: the numbers of the session before go.
      */
     void FloatingDamageVR::onGameSessionLoaded()
     {
-        //noop
+        _pool.clear();
+        _recent.clear();
     }
 
     /**
-     * Every frame, from the game's main loop.
+     * Every frame, from the game's main loop: ages the numbers by the frame's game time and draws them.
      */
     void FloatingDamageVR::onFrameUpdate()
     {
         // every frame, at the main menu and while a game loads too, where there is no player to read
         if (!game::isPlayerLoaded()) {
+            _renderer.hide();
             return;
         }
 
-        // TODO: add logic
+        const auto settings = poolSettings();
+        _lastFrameDelta = gameFrameDelta();
+        _gameTime += _lastFrameDelta;
+        _pool.advance(_lastFrameDelta, settings);
+        _renderer.draw(_pool, settings);
     }
 }

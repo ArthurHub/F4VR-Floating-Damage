@@ -49,7 +49,11 @@ Behavior in the game is tested by hand, in the game.
 
 | Component  | Files                                                 | Responsibility                                                                    |
 | ---------- | ----------------------------------------------------- | --------------------------------------------------------------------------------- |
-| **FloatingDamageVR**  | [src/FloatingDamageVR.h](src/FloatingDamageVR.h) / [.cpp](src/FloatingDamageVR.cpp)    | The mod class, the F4SE entry points, the devbench tool's description and `state` (the config values as the mod read them) |
+| **FloatingDamageVR**  | [src/FloatingDamageVR.h](src/FloatingDamageVR.h) / [.cpp](src/FloatingDamageVR.cpp)    | The mod class, the F4SE entry points; owns the pool and the renderer, `spawnNumber()` (the one way a Damage Number starts), the frame update (age by game time, then draw), the pool cleared on each session load |
+| **Number pool** | [src/numbers/NumberPool.h](src/numbers/NumberPool.h) / [.cpp](src/numbers/NumberPool.cpp) | **Plain std**, tested in `tests/numbers/`: `SpawnRequest` in, live `DamageNumber`s out; the limits and eviction, age, fade, size and drift math, and the look constants |
+| **Renderer** | [src/render/NumberRenderer.h](src/render/NumberRenderer.h) / [.cpp](src/render/NumberRenderer.cpp) | Fills a `render::PrimitiveDraw` with each number's billboard text and drop shadow, colors it, and publishes to the on-top or the occluded static layer (`bHideBehindWorld`) |
+| **Game clock** | [src/game/GameClock.h](src/game/GameClock.h) / [.cpp](src/game/GameClock.cpp) | The frame's game time: `RE::BSTimer`'s `delta` (follows slowed time), 0 while `RE::UI::menuMode` says a menu pauses the game (the timer runs on through the pause menu) |
+| **devbench** | [src/devbench/FloatingDamageDevBench.h](src/devbench/FloatingDamageDevBench.h) / [.cpp](src/devbench/FloatingDamageDevBench.cpp) | The tool's description, the `spawn` action (test numbers over fake Targets in front of the HMD), and `state`: the pool's numbers, recent spawns, the clock, the layer, the config as read |
 | **Config** | [src/Config.h](src/Config.h) / [.cpp](src/Config.cpp) | The mod's TOML config through `ConfigBase` (global `g_config`), reloaded live      |
 
 TODO: add a row for each component as the mod grows.
