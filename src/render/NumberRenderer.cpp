@@ -2,6 +2,7 @@
 
 #include "Config.h"
 #include "core/game/PlayerNodes.h"
+#include "core/render/TextFont.h"
 #include "vr/game/VRPlayerNodes.h"
 #include "vr/render/PrimitiveDrawRenderer.h"
 
@@ -9,11 +10,19 @@ namespace floating_damage
 {
     namespace
     {
-        // a capital letter's world height per unit of distance and of billboard size, as the framework sizes a billboard
-        constexpr float CAPITAL_HEIGHT_PER_DISTANCE = 0.0056f;
         // the drop shadow: offset right and down by this share of the capital height, black at this share of the alpha
         constexpr float SHADOW_OFFSET = 0.1f;
         constexpr float SHADOW_ALPHA = 0.85f;
+
+        /**
+         * The plane facing the viewer at a number, the one its billboard lies in: right and up axes, and the distance.
+         */
+        struct ViewPlane
+        {
+            RE::NiPoint3 right;
+            RE::NiPoint3 up;
+            float distance = 0.0f;
+        };
 
         /**
          * The layer numbers draw in: on top of the world, or hidden behind it. Statics, as the framework never removes a
@@ -33,21 +42,48 @@ namespace floating_damage
         }
 
         /**
-         * One number's text with its drop shadow drawn first, in the plane facing the viewer, which the billboard lies in.
+         * The plane facing the viewer at a point, with the basis the framework's billboard takes there (right horizontal, up
+         * toward the world's up).
          */
-        void addNumber(render::PrimitiveDraw& frame, const std::string& text, const RE::NiPoint3& at, const RE::NiPoint3& viewer, const render::Color& color, const float size)
+        ViewPlane viewPlane(const RE::NiPoint3& at, const RE::NiPoint3& viewer)
         {
             auto forward = at - viewer;
             const float distance = forward.Length();
             forward.Unitize();
             auto right = forward.Cross(RE::NiPoint3{ 0.0f, 0.0f, 1.0f });
             right.Unitize();
-            const auto up = right.Cross(forward);
+            return { .right = right, .up = right.Cross(forward), .distance = distance };
+        }
 
-            const float shadowOffset = distance * CAPITAL_HEIGHT_PER_DISTANCE * size * SHADOW_OFFSET;
-            const render::Color shadow{ 0.0f, 0.0f, 0.0f, SHADOW_ALPHA * color.a };
-            frame.addBillboardText(text, at + right * shadowOffset - up * shadowOffset, shadow, size);
+        /**
+         * The drop shadow's color for a text's color: black at 85% of its alpha.
+         */
+        render::Color shadowOf(const render::Color& color)
+        {
+            return { 0.0f, 0.0f, 0.0f, SHADOW_ALPHA * color.a };
+        }
+
+        /**
+         * One number's billboard text with its drop shadow drawn first, offset in the plane the billboard lies in.
+         */
+        void addNumber(render::PrimitiveDraw& frame, const std::string& text, const RE::NiPoint3& at, const ViewPlane& plane, const render::Color& color, const float size)
+        {
+            const float shadowOffset = capitalHeight(plane.distance, size) * SHADOW_OFFSET;
+            frame.addBillboardText(text, at + plane.right * shadowOffset - plane.up * shadowOffset, shadowOf(color), size);
             frame.addBillboardText(text, at, color, size);
+        }
+
+        /**
+         * A Tag or Blocked Damage beside its number: oriented text in the number's view plane, at the world size its layout
+         * gives (the billboard's size floor of 1 would stop it shrinking with fTextScale), with a shadow of its own.
+         */
+        void addLabel(render::PrimitiveDraw& frame, const std::string& text, const RE::NiPoint3& numberAt, const ViewPlane& plane, const LabelLayout& layout,
+            const render::TextAlign align, const render::Color& color)
+        {
+            const auto anchor = numberAt + plane.right * layout.right + plane.up * layout.up;
+            const float shadowOffset = layout.capitalHeight * SHADOW_OFFSET;
+            frame.addOrientedText(text, anchor + plane.right * shadowOffset - plane.up * shadowOffset, plane.right, plane.up, layout.capitalHeight, shadowOf(color), align);
+            frame.addOrientedText(text, anchor, plane.right, plane.up, layout.capitalHeight, color, align);
         }
     }
 
@@ -78,22 +114,48 @@ namespace floating_damage
     }
 
     /**
-     * Fills a frame with every visible number at its position, size and alpha now, and publishes it to the layer
-     * bHideBehindWorld picks. A layer switched away from is emptied, and an empty frame is published once, not each frame.
+     * Fills a frame with every visible number at its position, size and alpha now, its Tag under it and its Blocked Damage
+     * beside it as the config shows them, and publishes it to the layer bHideBehindWorld picks. A layer switched away from
+     * is emptied, and an empty frame is published once, not each frame.
      */
     void NumberRenderer::draw(const NumberPool& pool, const PoolSettings& settings)
     {
         render::PrimitiveDraw frame;
         frame.viewerPosition = hmdPosition();
+        const TagSettings tags{ .critSneak = g_config.tagCritSneak, .bodyPart = g_config.tagBodyPart };
         int drawn = 0;
+        _labels.clear();
         for (const auto& number : pool.numbers()) {
             const float alpha = numberAlpha(number, settings);
             if (alpha <= 0.0f) {
                 continue;
             }
             const auto at = toNiPoint3(numberPosition(number, settings));
-            addNumber(frame, std::to_string(number.value), at, frame.viewerPosition, withAlpha(numberColor(number), alpha), numberSize(number.value, number.crit, settings));
+            const auto plane = viewPlane(at, frame.viewerPosition);
+            const auto color = withAlpha(numberColor(number), alpha);
+            const float size = numberSize(number.value, number.crit, settings);
+            const auto text = std::to_string(number.value);
+            addNumber(frame, text, at, plane, color, size);
             ++drawn;
+
+            auto tag = tagText(tags, number.crit, number.sneak, number.bodyPart);
+            const auto blocked = g_config.blockedDamage ? shownBlocked(number.blocked) : std::nullopt;
+            if (tag.empty() && !blocked) {
+                continue;
+            }
+            DrawnLabels labels{ .serial = number.serial, .distance = plane.distance, .numberCapital = capitalHeight(plane.distance, size) };
+            if (!tag.empty()) {
+                labels.tagLayout = tagLayout(labels.numberCapital);
+                addLabel(frame, tag, at, plane, labels.tagLayout, render::TextAlign::Center, color);
+                labels.tag = std::move(tag);
+            }
+            if (blocked) {
+                labels.numberWidth = render::measureText(text, labels.numberCapital);
+                labels.blockedLayout = blockedLayout(labels.numberCapital, labels.numberWidth);
+                labels.blocked = std::to_string(*blocked);
+                addLabel(frame, labels.blocked, at, plane, labels.blockedLayout, render::TextAlign::Left, withAlpha(g_config.colorBlocked, alpha * look::BLOCKED_ALPHA));
+            }
+            _labels.push_back(std::move(labels));
         }
 
         const bool occluded = g_config.hideBehindWorld;
@@ -122,5 +184,6 @@ namespace floating_damage
             _showing = false;
         }
         _drawn = 0;
+        _labels.clear();
     }
 }

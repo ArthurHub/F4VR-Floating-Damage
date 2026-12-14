@@ -18,12 +18,14 @@ v1 is measured, checked in the headset, and documented for release.
   - readability against snow, fog and a bright sky;
   - the damage-type palette;
   - the look of a Damage Number against the [prototype's](../research/05-prototype/) chosen one: size, drift, fade and the drop shadow, with devbench `spawn` (`damage`, `crit`, `count`, `targets`) in front of the HMD ([10](10-number-pool-and-draw.md));
+  - the Tags and Blocked Damage beside a number: with `bTagCritSneak`, `bTagBodyPart` and `bBlockedDamage` on, devbench `spawn` with `crit`, `blocked` 12 and `tag` ARM, at `fTextScale` 1.0 and 0.5: the Tag reads one line under the number, Blocked Damage right of it and a little lower, both shrinking with `fTextScale` (oriented text in the plane facing the HMD, so no billboard floor), each with its shadow; the agent checked the layout only in numbers, as devbench `state`'s `render.labels` ([15](15-text-tags-and-blocked-damage.md));
   - the crit size: with the defaults every number from 5 damage up is at the 2.2 cap and a crit always is, so a crit is no bigger than another Hit. Kept as the spec has it (the boost before the cap); the other choice is to apply `fCritSizeBoost` after the cap ([10](10-number-pool-and-draw.md));
   - what the earlier tickets left for the player's own weapons:
     - the player's shot shows its number at the impact with the default `sSources` = `player`; the killing shot shows, with its overkill; a shot at the corpse shows nothing ([11](11-hits-become-damage-numbers.md));
     - a Molotov thrown by the player shows about one number a second ([12](12-ticks-become-damage-numbers.md));
     - a burning Target's Tick numbers sit at its torso (the `COM` bone), not above its head, and read well beside the fire's glow ([12](12-ticks-become-damage-numbers.md));
     - a sneak attack shows `SNEAK` and a VATS crit `CRIT`; an aimed headshot shows `HEAD` and an arm shot `ARM` ([15](15-text-tags-and-blocked-damage.md));
+    - the player's melee hit on a blocking NPC: an NPC's block took the whole Hit (`percentBlocked` 1, no number); see whether the player's ever blocks part of one, and whether that part should join Blocked Damage ([15](15-text-tags-and-blocked-damage.md));
     - a crit with a laser still shows `cCrit` ([16](16-damage-type-colors.md));
     - the player's thrown grenade and a mine show their number at the Target's torso, the Source class `player` in devbench `state`'s recent numbers ([11](11-hits-become-damage-numbers.md));
     - with `sSources` = `allies`, a companion recruited through dialogue (Dogmeat or a human companion, not the console's `setplayerteammate`) shows its shots, and its mine reports it as `ally` in `state`; dismissed, its Hits stop showing ([11](11-hits-become-damage-numbers.md));

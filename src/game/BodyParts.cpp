@@ -1,0 +1,57 @@
+#include "BodyParts.h"
+
+#include "numbers/BodyPartName.h"
+
+namespace floating_damage
+{
+    namespace
+    {
+        /**
+         * A Target's race entry for a part type when it is a limb VATS shows: named, and with a limb condition actor value
+         * (EnduranceCondition, LeftAttackCondition, BrainCondition...). The race's internal entries (Headtracking, Weapon,
+         * Root, Camera, a creature's COM) have none, whatever their name or to-hit chance. Null otherwise.
+         */
+        const RE::BGSBodyPart* limbPart(const RE::Actor& target, const int limb)
+        {
+            if (limb < 0 || limb >= static_cast<int>(std::extent_v<decltype(RE::BGSBodyPartData::partArray)>) || !target.race) {
+                return nullptr;
+            }
+            const auto data = target.race->bodyPartData;
+            const auto part = data ? data->partArray[limb] : nullptr;
+            if (!part || part->partName.empty() || !part->data.actorValue) {
+                return nullptr;
+            }
+            return part;
+        }
+    }
+
+    /**
+     * The game's name for the body part a Hit's damageLimb names on a Target, as VATS shows it: its race's
+     * BGSBodyPartData entry, localized at load. A foot is named as the leg on its side when that leg shares its limb
+     * condition. Empty for no limb (an explosion's -1), a part the race lacks, or one that is no limb. Game thread.
+     */
+    std::string_view bodyPartName(const RE::Actor& target, const int limb)
+    {
+        const auto part = limbPart(target, limb);
+        if (!part) {
+            return {};
+        }
+        if (const auto leg = limbPart(target, footLeg(limb)); leg && leg->data.actorValue == part->data.actorValue) {
+            return leg->partName;
+        }
+        return part->partName;
+    }
+
+    /**
+     * A body part Tag's text: the part's name in capitals, without its side (sidelessName against the name of the same
+     * part on the other side). Empty where bodyPartName is.
+     */
+    std::string bodyPartTag(const RE::Actor& target, const int limb)
+    {
+        const auto name = bodyPartName(target, limb);
+        if (name.empty()) {
+            return {};
+        }
+        return sidelessName(upperCase(name), upperCase(bodyPartName(target, sidePartner(limb))));
+    }
+}

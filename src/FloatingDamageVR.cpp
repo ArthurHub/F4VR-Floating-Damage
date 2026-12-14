@@ -4,6 +4,7 @@
 #include "core/game/PlayerNodes.h"
 #include "core/perf/Perf.h"
 #include "devbench/FloatingDamageDevBench.h"
+#include "game/BodyParts.h"
 #include "game/GameClock.h"
 #include "render/LineOfSight.h"
 #include "render/SpawnPoint.h"
@@ -85,7 +86,8 @@ namespace floating_damage
     /**
      * Spawns this frame's Hit numbers: the drained records through the filters and pellet merging, each placed at its
      * impact (an explosion's at the Target's torso), or above the Target's head with sAnchor head, and dropped beyond
-     * fMaxDistance from the HMD or, with bLineOfSight, when cover hides its spawn point from the HMD.
+     * fMaxDistance from the HMD or, with bLineOfSight, when cover hides its spawn point from the HMD. Each carries its
+     * Blocked Damage and body part Tag (none for an explosion), shown or not by the config at draw time.
      */
     void FloatingDamageVR::spawnHitNumbers()
     {
@@ -112,7 +114,15 @@ namespace floating_damage
                 ++_captureStats.outOfSight;
                 continue;
             }
-            spawnNumber({ .value = number.value, .position = toVec3(at), .hmd = toVec3(hmd), .crit = number.crit, .sneak = number.sneak, .target = number.target },
+            const bool explosion = _records[number.record].explosion;
+            spawnNumber({ .value = number.value,
+                            .position = toVec3(at),
+                            .hmd = toVec3(hmd),
+                            .crit = number.crit,
+                            .sneak = number.sneak,
+                            .target = number.target,
+                            .blocked = number.blocked,
+                            .bodyPart = explosion ? std::string{} : bodyPartTag(*target, number.limb) },
                 NumberOrigin{ .sourceClass = number.sourceClass,
                     .source = number.source,
                     .hits = number.hits,
@@ -120,7 +130,7 @@ namespace floating_damage
                     .blocked = number.blocked,
                     .limb = number.limb,
                     .fatal = number.fatal,
-                    .explosion = _records[number.record].explosion,
+                    .explosion = explosion,
                     .point = point.rule,
                     .bone = point.bone });
         }

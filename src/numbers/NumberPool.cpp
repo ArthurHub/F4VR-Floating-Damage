@@ -116,7 +116,13 @@ namespace floating_damage
      */
     DamageNumber NumberPool::spawn(const SpawnRequest& request, const PoolSettings& settings)
     {
-        DamageNumber number{ .serial = _nextSerial++, .value = request.value, .crit = request.crit, .sneak = request.sneak, .target = request.target };
+        DamageNumber number{ .serial = _nextSerial++,
+            .value = request.value,
+            .crit = request.crit,
+            .sneak = request.sneak,
+            .target = request.target,
+            .blocked = request.blocked,
+            .bodyPart = request.bodyPart };
 
         number.origin = request.position + (request.hmd - request.position).normalized() * (settings.liftCm * look::UNITS_PER_CM);
 

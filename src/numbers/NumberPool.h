@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <random>
+#include <string>
 #include <vector>
 
 // The live Damage Numbers: spawn, the limits and eviction, age, fade, size and drift. Plain std, so it is unit tested in
@@ -91,7 +92,7 @@ namespace floating_damage
     using TargetKey = std::uint64_t;
 
     /**
-     * What a new Damage Number is made from. Tags, Blocked Damage and a damage type's color join it as their tickets land.
+     * What a new Damage Number is made from. A damage type's color joins it with its ticket.
      */
     struct SpawnRequest
     {
@@ -104,6 +105,10 @@ namespace floating_damage
         bool crit = false;
         bool sneak = false;
         TargetKey target = 0;
+        // Blocked Damage before rounding, and the body part Tag's text (side dropped, in capitals), empty for none; whether
+        // they show is the config's call at draw time
+        float blocked = 0.0f;
+        std::string bodyPart;
     };
 
     /**
@@ -117,6 +122,8 @@ namespace floating_damage
         bool crit = false;
         bool sneak = false;
         TargetKey target = 0;
+        float blocked = 0.0f;
+        std::string bodyPart;
         // the spawn point after the lift
         Vec3 origin;
         // unit drift direction, in the plane that faced the HMD at spawn

@@ -2,7 +2,9 @@
 
 #include "FloatingDamageVR.h"
 #include "core/devbench/DevBench.h"
+#include "game/BodyParts.h"
 #include "game/GameClock.h"
+#include "numbers/BodyPartName.h"
 #include "render/LineOfSight.h"
 #include "render/SpawnPoint.h"
 #include "vr/game/VRPlayerNodes.h"
@@ -34,6 +36,9 @@ namespace floating_damage
             bool damageOverTime = false;
             float dotInterval = 0.0f;
             float dotIdle = 0.0f;
+            float textScale = 0.0f;
+            TagSettings tags;
+            bool blockedDamage = false;
         };
 
         struct NumberRow
@@ -56,6 +61,10 @@ namespace floating_damage
             Vec3 position;
             std::array<int, 4> color{};
             float size = 0.0f;
+            float blocked = 0.0f;
+            std::string bodyPart;
+            // the Tag line the config shows for it now
+            std::string tag;
             std::optional<NumberOrigin> origin;
         };
 
@@ -79,6 +88,7 @@ namespace floating_damage
             bool paused = false;
             bool occluded = false;
             int drawn = 0;
+            std::vector<DrawnLabels> labels;
         };
 
         const char* toWord(const ShownSources sources)
@@ -203,7 +213,10 @@ namespace floating_damage
                 g_config.lineOfSight,
                 g_config.damageOverTime,
                 g_config.dotInterval,
-                g_config.dotIdle };
+                g_config.dotIdle,
+                g_config.textScale,
+                { .critSneak = g_config.tagCritSneak, .bodyPart = g_config.tagBodyPart },
+                g_config.blockedDamage };
             state.capture = mod.captureStats();
             state.patch = patchCounts();
             state.streams = mod.tickStreams().streams();
@@ -233,6 +246,9 @@ namespace floating_damage
                     number.origin,
                     color.bytes(),
                     numberSize(number.value, number.crit, settings),
+                    number.blocked,
+                    number.bodyPart,
+                    tagText(state.config.tags, number.crit, number.sneak, number.bodyPart),
                     origin });
             }
 
@@ -241,6 +257,31 @@ namespace floating_damage
             state.paused = game::isPlayerLoaded() && isGamePaused();
             state.occluded = mod.renderer().occluded();
             state.drawn = mod.renderer().drawnLastFrame();
+            state.labels = mod.renderer().labelsLastFrame();
+        }
+
+        /**
+         * A drawn number's labels as JSON, each measured in the number's capital height as the spec states the layout: a
+         * Tag's scale and its center's offset from the number's center; Blocked Damage's scale, the gap from the number's
+         * right edge to its left edge, and its center's offset below the number's.
+         */
+        nlohmann::json labelsJson(const DrawnLabels& labels)
+        {
+            const float capital = labels.numberCapital > 0.0f ? labels.numberCapital : 1.0f;
+            nlohmann::json out{ { "serial", labels.serial }, { "distance", labels.distance }, { "numberCapital", labels.numberCapital }, { "numberWidth", labels.numberWidth } };
+            out["tag"] = labels.tag.empty() ? nlohmann::json(nullptr)
+                                            : nlohmann::json{ { "text", labels.tag },
+                                                  { "capital", labels.tagLayout.capitalHeight },
+                                                  { "scale", labels.tagLayout.capitalHeight / capital },
+                                                  { "centerRight", labels.tagLayout.right / capital },
+                                                  { "centerUp", (labels.tagLayout.up - labels.tagLayout.capitalHeight / 2.0f) / capital } };
+            out["blocked"] = labels.blocked.empty() ? nlohmann::json(nullptr)
+                                                    : nlohmann::json{ { "text", labels.blocked },
+                                                          { "capital", labels.blockedLayout.capitalHeight },
+                                                          { "scale", labels.blockedLayout.capitalHeight / capital },
+                                                          { "gap", (labels.blockedLayout.right - labels.numberWidth / 2.0f) / capital },
+                                                          { "centerUp", (labels.blockedLayout.up - labels.blockedLayout.capitalHeight / 2.0f) / capital } };
+            return out;
         }
 
         /**
@@ -272,7 +313,14 @@ namespace floating_damage
                     { "position", { row.position.x, row.position.y, row.position.z } },
                     { "color", std::format("#{:02X}{:02X}{:02X}", row.color[0], row.color[1], row.color[2]) },
                     { "size", row.size },
+                    { "blocked", row.blocked },
+                    { "bodyPart", row.bodyPart },
+                    { "tag", row.tag },
                     { "origin", originJson(row.origin) } });
+            }
+            auto labels = nlohmann::json::array();
+            for (const auto& row : state.labels) {
+                labels.push_back(labelsJson(row));
             }
 
             auto streams = nlohmann::json::array();
@@ -323,7 +371,7 @@ namespace floating_damage
                 { "streams", streams },
                 { "capture", captureJson },
                 { "clock", { { "frameDelta", state.frameDelta }, { "gameTime", state.gameTime }, { "paused", state.paused } } },
-                { "render", { { "layer", state.occluded ? "occluded" : "onTop" }, { "drawn", state.drawn } } },
+                { "render", { { "layer", state.occluded ? "occluded" : "onTop" }, { "drawn", state.drawn }, { "labels", labels } } },
                 { "config",
                     { { "enabled", state.config.enabled },
                         { "sources", toWord(state.config.sources) },
@@ -335,7 +383,11 @@ namespace floating_damage
                         { "lineOfSight", state.config.lineOfSight },
                         { "damageOverTime", state.config.damageOverTime },
                         { "dotInterval", state.config.dotInterval },
-                        { "dotIdle", state.config.dotIdle } } } };
+                        { "dotIdle", state.config.dotIdle },
+                        { "textScale", state.config.textScale },
+                        { "tagCritSneak", state.config.tags.critSneak },
+                        { "tagBodyPart", state.config.tags.bodyPart },
+                        { "blockedDamage", state.config.blockedDamage } } } };
         }
 
         /**
@@ -362,6 +414,8 @@ namespace floating_damage
             forward.Unitize();
             const RE::NiPoint3 right{ forward.y, -forward.x, 0.0f };
 
+            const float blocked = argNumber(args, "blocked", 0.0f);
+            const auto bodyPart = upperCase(devbench::argString(args, "tag"));
             std::uniform_real_distribution<float> jitter(-0.05f, 0.05f);
             for (int i = 0; i < count; ++i) {
                 const int target = i % targets;
@@ -373,7 +427,9 @@ namespace floating_damage
                     .hmd = toVec3(hmd),
                     .crit = devbench::argBool(args, "crit"),
                     .sneak = devbench::argBool(args, "sneak"),
-                    .target = FAKE_TARGET_BASE + static_cast<TargetKey>(target + 1) });
+                    .target = FAKE_TARGET_BASE + static_cast<TargetKey>(target + 1),
+                    .blocked = blocked,
+                    .bodyPart = bodyPart });
             }
             return { { "spawned", count }, { "targets", targets }, { "live", g_floatingDamage.pool().liveCount() } };
         }
@@ -427,6 +483,43 @@ namespace floating_damage
                 { "bound", bound },
                 { "position", { position.x, position.y, position.z } } };
         }
+
+        /**
+         * An actor's body parts as its race names them, by part type (the damageLimb a Hit reports): the game's localized
+         * name, and the body part Tag the mod makes of it.
+         */
+        nlohmann::json describeBodyParts(const nlohmann::json& args)
+        {
+            auto& ref = refArgument(args);
+            const auto actor = ref.As<RE::Actor>();
+            if (!actor) {
+                throw std::invalid_argument(std::format("{:#x} is not an actor", ref.GetFormID()));
+            }
+            const auto race = actor->race;
+            const auto data = race ? race->bodyPartData : nullptr;
+            auto parts = nlohmann::json::array();
+            for (int limb = 0; limb < static_cast<int>(std::extent_v<decltype(RE::BGSBodyPartData::partArray)>); ++limb) {
+                const auto part = data ? data->partArray[limb] : nullptr;
+                if (!part) {
+                    continue;
+                }
+                const auto& partData = part->data;
+                const auto av = partData.actorValue;
+                parts.push_back({ { "limb", limb },
+                    { "name", std::string_view(part->partName) },
+                    { "tag", bodyPartTag(*actor, limb) },
+                    { "toHitChance", partData.toHitChance },
+                    { "flags", std::format("{:#04x}", partData.flags) },
+                    { "healthPercent", partData.healthPercent },
+                    { "actorValue", av ? av->GetFormEditorID() : "" },
+                    { "targetName", part->targetName.c_str() },
+                    { "nodeName", part->nodeName.c_str() } });
+            }
+            return { { "race", race ? std::format("{:#x}", race->GetFormID()) : "" },
+                { "raceEditorID", race ? race->GetFormEditorID() : "" },
+                { "bodyPartData", data ? std::format("{:#x}", data->GetFormID()) : "" },
+                { "parts", parts } };
+        }
     }
 
     /**
@@ -439,7 +532,7 @@ namespace floating_damage
             "FloatingDamageVR: floating damage numbers over actors hit in VR - the capture of Hits (TESHitEvent sink, queue, Source class, sSources filter, "
             "pellet merging) and of damage over time (HandleHealthDamage vtable patch, Ticks of fire, poison and bleed gathered into streams), spawn points (impact, torso, "
             "above the head: head bones per kind of actor), the line-of-sight and distance checks at spawn (raycast from the HMD), the number pool (live numbers per Target, "
-            "limits, eviction), their draw, and test numbers spawned in front of the HMD");
+            "limits, eviction), their draw with Tags (CRIT, SNEAK, body part names from the race) and Blocked Damage, and test numbers spawned in front of the HMD");
         // the config's main section is [General], not the mod's name, which devbench's config actions default to
         devbench::setDefaultConfigSection(Config::DEFAULT_SECTION);
 
@@ -449,6 +542,8 @@ namespace floating_damage
             .arguments = { { "damage", devbench::argument("number", "spawn: the value shown, 25 by default") },
                 { "crit", devbench::argument("boolean", "spawn: a critical hit") },
                 { "sneak", devbench::argument("boolean", "spawn: a sneak attack") },
+                { "blocked", devbench::argument("number", "spawn: Blocked Damage, drawn beside the number with bBlockedDamage when 1 or more") },
+                { "tag", devbench::argument("string", "spawn: a body part Tag's text (ARM), drawn under the number with bTagBodyPart") },
                 { "count", devbench::argument("integer", "spawn: how many numbers, 1 by default, at most 200") },
                 { "targets", devbench::argument("integer", "spawn: how many fake Targets the count is spread over, 4 by default, at most 30") },
                 { "distance", devbench::argument("number", "spawn: game units in front of the HMD, 250 by default (70 a meter)") } },
@@ -469,10 +564,17 @@ namespace floating_damage
             .arguments = { { "ref", devbench::argument("string", "sight, anchor: the reference's form ID in hex") } },
             .handler = describeAnchor });
 
+        devbench::addAction({ .name = "bodyparts",
+            .description = "bodyparts: an actor's race, its BGSBodyPartData and each named body part by part type (the limb a Hit reports): the game's localized "
+                           "name and the body part Tag made of it (side dropped, in capitals)",
+            .arguments = { { "ref", devbench::argument("string", "sight, anchor, bodyparts: the reference's form ID in hex") } },
+            .handler = describeBodyParts });
+
         devbench::setStateProvider<ModState>(
             "numbers: live (counting toward the limits) and evicting (fading out after a limit) counts, listed, perTarget counts (targets as hex keys; spawn's "
             "fake ones are 0xffff0001 up), and list (up to 100, oldest first: serial, value, target, age in game seconds, alpha, evicted); recent: the last 8 "
-            "spawned, newest first (value, target, crit, sneak, position after the lift, color, size, origin: null for a test number, else sourceClass (player, "
+            "spawned, newest first (value, target, crit, sneak, position after the lift, color, size, blocked before rounding, bodyPart (the Tag text made from "
+            "the race), tag (the Tag line the config shows now), origin: null for a test number, else sourceClass (player, "
             "ally, other, none), source, hits merged, amount and blocked before rounding, limb, fatal, explosion, point: the rule that placed it, as anchor names "
             "them, plus impact, and bone); capture: records drained this frame (depth), "
             "the last frame with any (lastDepth, lastDepthFramesAgo), and since the session loaded the Hits seen, numbers shown and records dropped by "
@@ -482,8 +584,11 @@ namespace floating_damage
             "dropped by reason; capture.patch: HandleHealthDamage calls queued as Ticks, calls dropped as a Hit's own (hitCalls), and Hits whose call never "
             "came (unmatchedHits, should stay 0); clock: frameDelta and gameTime (game seconds the numbers aged, 0 a frame while paused), paused; render: layer (onTop or "
             "occluded, by bHideBehindWorld), drawn "
-            "last frame; config: enabled, sources, anchor, "
-            "sizeGrowth (effective), hideBehindWorld, mergePellets, maxDistance (m), lineOfSight, damageOverTime, dotInterval, dotIdle (s), as the mod read them",
+            "last frame, labels: each number drawn with a Tag or Blocked Damage last frame (serial, distance, numberCapital, numberWidth in game units; tag: text, "
+            "capital, scale, centerRight and centerUp of its center from the number's; blocked: text, capital, scale, gap from the number's right edge, centerUp; "
+            "all but capital in the number's capital height); config: enabled, sources, anchor, "
+            "sizeGrowth (effective), hideBehindWorld, mergePellets, maxDistance (m), lineOfSight, damageOverTime, dotInterval, dotIdle (s), textScale, tagCritSneak, "
+            "tagBodyPart, blockedDamage, as the mod read them",
             captureState,
             stateJson);
     }
