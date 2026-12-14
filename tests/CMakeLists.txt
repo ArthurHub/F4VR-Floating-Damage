@@ -13,6 +13,7 @@ endif()
 
 add_executable(${PROJECT_NAME}_tests
   numbers/BodyPartNameTests.cpp
+  numbers/DamageTypeTests.cpp
   numbers/HitAggregationTests.cpp
   numbers/NumberPoolTests.cpp
   numbers/TickStreamsTests.cpp
@@ -20,6 +21,7 @@ add_executable(${PROJECT_NAME}_tests
   render/SightLineTests.cpp
   # the plain-std sources under test, as ${SOURCE_DIR}/<area>/<file>.cpp
   ${SOURCE_DIR}/numbers/BodyPartName.cpp
+  ${SOURCE_DIR}/numbers/DamageType.cpp
   ${SOURCE_DIR}/numbers/HitAggregation.cpp
   ${SOURCE_DIR}/numbers/NumberPool.cpp
   ${SOURCE_DIR}/numbers/TickStreams.cpp

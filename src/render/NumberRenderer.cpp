@@ -97,20 +97,34 @@ namespace floating_damage
     }
 
     /**
-     * A number's color at full opacity: with bColorCritSneak a crit is cCrit and a sneak attack cSneak, the crit winning;
-     * otherwise cNormal.
+     * A number's color at full opacity, read from the config at draw time: crit > sneak > damage type > cNormal, crit and
+     * sneak with bColorCritSneak, a Hit's damage type with bColorByDamageType. A Tick's number has no type and stays cNormal.
      */
     render::Color numberColor(const DamageNumber& number)
     {
-        if (g_config.colorCritSneak) {
-            if (number.crit) {
-                return g_config.colorCrit;
-            }
-            if (number.sneak) {
-                return g_config.colorSneak;
-            }
+        const ColorSettings settings{ .critSneak = g_config.colorCritSneak, .byDamageType = g_config.colorByDamageType };
+        switch (pickColor(settings, number.crit, number.sneak, number.damageType)) {
+        case NumberColor::Crit:
+            return g_config.colorCrit;
+        case NumberColor::Sneak:
+            return g_config.colorSneak;
+        case NumberColor::Physical:
+            return g_config.colorPhysical;
+        case NumberColor::Energy:
+            return g_config.colorEnergy;
+        case NumberColor::Fire:
+            return g_config.colorFire;
+        case NumberColor::Cryo:
+            return g_config.colorCryo;
+        case NumberColor::Electrical:
+            return g_config.colorElectrical;
+        case NumberColor::Radiation:
+            return g_config.colorRadiation;
+        case NumberColor::Poison:
+            return g_config.colorPoison;
+        default:
+            return g_config.colorNormal;
         }
-        return g_config.colorNormal;
     }
 
     /**

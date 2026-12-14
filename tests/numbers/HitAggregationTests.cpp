@@ -185,6 +185,26 @@ TEST_CASE("HitAggregation: only the same Source on the same Target in the same f
     CHECK(numbers[3].value == 4);
 }
 
+TEST_CASE("HitAggregation: merged pellets take the damage type of their biggest Hit")
+{
+    auto small = hit(3.0f);
+    small.damageType = DamageType::Physical;
+    auto big = hit(9.0f);
+    big.damageType = DamageType::Fire;
+    auto last = hit(2.0f);
+    last.damageType = DamageType::Energy;
+    const DamageRecord records[] = { small, big, last };
+    const auto numbers = aggregateHits(records, {});
+    REQUIRE(numbers.size() == 1);
+    CHECK(numbers[0].damageType == DamageType::Fire);
+
+    // unmerged, each keeps its own
+    const auto apart = aggregateHits(records, { .mergePellets = false });
+    REQUIRE(apart.size() == 3);
+    CHECK(apart[0].damageType == DamageType::Physical);
+    CHECK(apart[2].damageType == DamageType::Energy);
+}
+
 TEST_CASE("HitAggregation: bMergePellets off shows every Hit")
 {
     const DamageRecord records[] = { hit(1.0f), hit(2.0f), hit(3.0f) };

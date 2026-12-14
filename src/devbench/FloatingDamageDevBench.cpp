@@ -39,6 +39,7 @@ namespace floating_damage
             float textScale = 0.0f;
             TagSettings tags;
             bool blockedDamage = false;
+            ColorSettings colors;
         };
 
         struct NumberRow
@@ -65,6 +66,7 @@ namespace floating_damage
             std::string bodyPart;
             // the Tag line the config shows for it now
             std::string tag;
+            std::optional<DamageType> damageType;
             std::optional<NumberOrigin> origin;
         };
 
@@ -216,7 +218,8 @@ namespace floating_damage
                 g_config.dotIdle,
                 g_config.textScale,
                 { .critSneak = g_config.tagCritSneak, .bodyPart = g_config.tagBodyPart },
-                g_config.blockedDamage };
+                g_config.blockedDamage,
+                { .critSneak = g_config.colorCritSneak, .byDamageType = g_config.colorByDamageType } };
             state.capture = mod.captureStats();
             state.patch = patchCounts();
             state.streams = mod.tickStreams().streams();
@@ -249,6 +252,7 @@ namespace floating_damage
                     number.blocked,
                     number.bodyPart,
                     tagText(state.config.tags, number.crit, number.sneak, number.bodyPart),
+                    number.damageType,
                     origin });
             }
 
@@ -316,6 +320,7 @@ namespace floating_damage
                     { "blocked", row.blocked },
                     { "bodyPart", row.bodyPart },
                     { "tag", row.tag },
+                    { "damageType", row.damageType ? nlohmann::json(damageTypeName(*row.damageType)) : nlohmann::json(nullptr) },
                     { "origin", originJson(row.origin) } });
             }
             auto labels = nlohmann::json::array();
@@ -387,7 +392,9 @@ namespace floating_damage
                         { "textScale", state.config.textScale },
                         { "tagCritSneak", state.config.tags.critSneak },
                         { "tagBodyPart", state.config.tags.bodyPart },
-                        { "blockedDamage", state.config.blockedDamage } } } };
+                        { "blockedDamage", state.config.blockedDamage },
+                        { "colorCritSneak", state.config.colors.critSneak },
+                        { "colorByDamageType", state.config.colors.byDamageType } } } };
         }
 
         /**
@@ -416,6 +423,11 @@ namespace floating_damage
 
             const float blocked = argNumber(args, "blocked", 0.0f);
             const auto bodyPart = upperCase(devbench::argString(args, "tag"));
+            const auto typeName = devbench::argString(args, "type");
+            const auto damageType = damageTypeFromName(typeName);
+            if (!typeName.empty() && !damageType) {
+                throw std::invalid_argument(std::format("'{}' is no damage type: physical, energy, fire, cryo, electrical, radiation or poison", typeName));
+            }
             std::uniform_real_distribution<float> jitter(-0.05f, 0.05f);
             for (int i = 0; i < count; ++i) {
                 const int target = i % targets;
@@ -429,7 +441,8 @@ namespace floating_damage
                     .sneak = devbench::argBool(args, "sneak"),
                     .target = FAKE_TARGET_BASE + static_cast<TargetKey>(target + 1),
                     .blocked = blocked,
-                    .bodyPart = bodyPart });
+                    .bodyPart = bodyPart,
+                    .damageType = damageType });
             }
             return { { "spawned", count }, { "targets", targets }, { "live", g_floatingDamage.pool().liveCount() } };
         }
@@ -520,6 +533,31 @@ namespace floating_damage
                 { "bodyPartData", data ? std::format("{:#x}", data->GetFormID()) : "" },
                 { "parts", parts } };
         }
+
+        /**
+         * Every damage type form of the load order, as the data handler holds them: its form ID, editor ID, resistance actor
+         * value and the color type the mod maps its editor ID to.
+         */
+        nlohmann::json listDamageTypes(const nlohmann::json&)
+        {
+            const auto data = RE::TESDataHandler::GetSingleton();
+            if (!data) {
+                throw std::runtime_error("no data handler");
+            }
+            auto types = nlohmann::json::array();
+            for (const auto form : data->GetFormArray<RE::BGSDamageType>()) {
+                if (!form) {
+                    continue;
+                }
+                const auto resistance = form->data.resistance;
+                const std::string_view editorId = form->GetFormEditorID();
+                types.push_back({ { "form", std::format("{:08X}", form->GetFormID()) },
+                    { "editorId", editorId },
+                    { "resistance", resistance ? resistance->GetFormEditorID() : "" },
+                    { "colorType", damageTypeName(damageTypeOf(editorId)) } });
+            }
+            return { { "count", types.size() }, { "types", types } };
+        }
     }
 
     /**
@@ -532,7 +570,8 @@ namespace floating_damage
             "FloatingDamageVR: floating damage numbers over actors hit in VR - the capture of Hits (TESHitEvent sink, queue, Source class, sSources filter, "
             "pellet merging) and of damage over time (HandleHealthDamage vtable patch, Ticks of fire, poison and bleed gathered into streams), spawn points (impact, torso, "
             "above the head: head bones per kind of actor), the line-of-sight and distance checks at spawn (raycast from the HMD), the number pool (live numbers per Target, "
-            "limits, eviction), their draw with Tags (CRIT, SNEAK, body part names from the race) and Blocked Damage, and test numbers spawned in front of the HMD");
+            "limits, eviction), their draw with Tags (CRIT, SNEAK, body part names from the race) and Blocked Damage, their color (crit, sneak, the Hit's damage type "
+            "from its damage type forms), and test numbers spawned in front of the HMD");
         // the config's main section is [General], not the mod's name, which devbench's config actions default to
         devbench::setDefaultConfigSection(Config::DEFAULT_SECTION);
 
@@ -544,6 +583,7 @@ namespace floating_damage
                 { "sneak", devbench::argument("boolean", "spawn: a sneak attack") },
                 { "blocked", devbench::argument("number", "spawn: Blocked Damage, drawn beside the number with bBlockedDamage when 1 or more") },
                 { "tag", devbench::argument("string", "spawn: a body part Tag's text (ARM), drawn under the number with bTagBodyPart") },
+                { "type", devbench::argument("string", "spawn: a damage type (physical, energy, fire, cryo, electrical, radiation, poison), colored with bColorByDamageType") },
                 { "count", devbench::argument("integer", "spawn: how many numbers, 1 by default, at most 200") },
                 { "targets", devbench::argument("integer", "spawn: how many fake Targets the count is spread over, 4 by default, at most 30") },
                 { "distance", devbench::argument("number", "spawn: game units in front of the HMD, 250 by default (70 a meter)") } },
@@ -570,11 +610,16 @@ namespace floating_damage
             .arguments = { { "ref", devbench::argument("string", "sight, anchor, bodyparts: the reference's form ID in hex") } },
             .handler = describeBodyParts });
 
+        devbench::addAction({ .name = "damagetypes",
+            .description = "damagetypes: every damage type form of the load order (form, editorId, resistance actor value) and the color type the mod maps it to "
+                           "(colorType: physical, energy, fire, cryo, electrical, radiation, poison; an unknown editor ID is physical)",
+            .handler = listDamageTypes });
+
         devbench::setStateProvider<ModState>(
             "numbers: live (counting toward the limits) and evicting (fading out after a limit) counts, listed, perTarget counts (targets as hex keys; spawn's "
             "fake ones are 0xffff0001 up), and list (up to 100, oldest first: serial, value, target, age in game seconds, alpha, evicted); recent: the last 8 "
             "spawned, newest first (value, target, crit, sneak, position after the lift, color, size, blocked before rounding, bodyPart (the Tag text made from "
-            "the race), tag (the Tag line the config shows now), origin: null for a test number, else sourceClass (player, "
+            "the race), tag (the Tag line the config shows now), damageType (a Hit's, null for a Tick's), origin: null for a test number, else sourceClass (player, "
             "ally, other, none), source, hits merged, amount and blocked before rounding, limb, fatal, explosion, point: the rule that placed it, as anchor names "
             "them, plus impact, and bone); capture: records drained this frame (depth), "
             "the last frame with any (lastDepth, lastDepthFramesAgo), and since the session loaded the Hits seen, numbers shown and records dropped by "
@@ -588,7 +633,7 @@ namespace floating_damage
             "capital, scale, centerRight and centerUp of its center from the number's; blocked: text, capital, scale, gap from the number's right edge, centerUp; "
             "all but capital in the number's capital height); config: enabled, sources, anchor, "
             "sizeGrowth (effective), hideBehindWorld, mergePellets, maxDistance (m), lineOfSight, damageOverTime, dotInterval, dotIdle (s), textScale, tagCritSneak, "
-            "tagBodyPart, blockedDamage, as the mod read them",
+            "tagBodyPart, blockedDamage, colorCritSneak, colorByDamageType, as the mod read them",
             captureState,
             stateJson);
     }

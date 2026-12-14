@@ -23,7 +23,7 @@ namespace floating_damage
 
     /**
      * A Damage Number to spawn for one Hit, or for the pellets of one blast merged: the Hit with the most damage gives the
-     * body part and the impact.
+     * body part, the impact and the damage type.
      */
     struct HitNumber
     {
@@ -41,6 +41,8 @@ namespace floating_damage
         int limb = NO_LIMB;
         bool hasImpact = false;
         Vec3 impact;
+        // the damage type of the Hit with the most damage
+        DamageType damageType = DamageType::Physical;
         // how many Hits it merges
         int hits = 1;
         // the index, in the records given, of the Hit with the most damage

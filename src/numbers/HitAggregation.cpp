@@ -59,8 +59,8 @@ namespace floating_damage
         }
 
         /**
-         * One group's Damage Number: the values and Blocked Damage summed, crit and sneak if any Hit had them, the body part
-         * and impact of the Hit with the most damage.
+         * One group's Damage Number: the values and Blocked Damage summed, crit and sneak if any Hit had them, the body part,
+         * impact and damage type of the Hit with the most damage.
          */
         HitNumber mergeGroup(const std::span<const DamageRecord> records, const HitGroup& group)
         {
@@ -83,6 +83,7 @@ namespace floating_damage
             number.limb = big.limb;
             number.hasImpact = big.hasImpact;
             number.impact = big.impact;
+            number.damageType = big.damageType;
             number.value = shownValue(number.amount);
             return number;
         }

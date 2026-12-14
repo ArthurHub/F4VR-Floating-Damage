@@ -142,6 +142,39 @@ namespace floating_damage
             g_originalHandleHealthDamage(self, attacker, damage);
         }
 
+        // a Hit's damageTypes entries read past this many are ignored; the game's weapons carry one
+        constexpr std::size_t MAX_TYPED_ENTRIES = 8;
+
+        /**
+         * A Hit's damage type: the largest damageTypes entry against physicalDamage, each form told by its editor ID. An
+         * energy pick takes the element a keyword of the weapon's record names, for the weapons the game types dtEnergy
+         * though their damage is cryo, fire or electrical.
+         */
+        DamageType hitDamageType(const RE::HitData& data)
+        {
+            std::array<TypedDamage, MAX_TYPED_ENTRIES> entries{};
+            std::size_t count = 0;
+            if (data.damageTypes) {
+                for (const auto& [form, value] : *data.damageTypes) {
+                    if (form && count < entries.size()) {
+                        entries[count++] = { damageTypeOf(form->GetFormEditorID()), value.f };
+                    }
+                }
+            }
+            const auto type = dominantType(data.physicalDamage, std::span(entries.data(), count));
+            const auto weapon = data.weapon.object ? data.weapon.object->As<RE::TESObjectWEAP>() : nullptr;
+            if (type != DamageType::Energy || !weapon) {
+                return type;
+            }
+            for (std::uint32_t i = 0; i < weapon->numKeywords; ++i) {
+                const auto keyword = weapon->keywords[i];
+                if (const auto element = keyword ? weaponElement(keyword->GetFormEditorID()) : std::nullopt) {
+                    return *element;
+                }
+            }
+            return type;
+        }
+
         /**
          * The Hit sink. The game raises the event on its worker threads before it fills the event's own target and cause,
          * so only hitData is read: an event without it (a Hit on what is not an actor, or the copy an explosion raises for
@@ -178,7 +211,8 @@ namespace floating_damage
                     .hasImpact = at.x * at.x + at.y * at.y + at.z * at.z > NO_IMPACT_SQUARED,
                     .impact = { at.x, at.y, at.z },
                     .limb = static_cast<int>(static_cast<std::int32_t>(data.damageLimb.underlying())),
-                    .healthBefore = healthOf(*target) };
+                    .healthBefore = healthOf(*target),
+                    .damageType = hitDamageType(data) };
                 const auto frame = DamageQueue::get().push(data.target, record);
                 // its damage reaches HandleHealthDamage next, on this thread, as amount -healthDamage
                 if (data.healthDamage > 0.0f) {

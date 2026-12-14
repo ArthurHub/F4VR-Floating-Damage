@@ -88,5 +88,7 @@ namespace floating_damage
         int limb = NO_LIMB;
         // the Target's health before this record's damage
         float healthBefore = 0.0f;
+        // a Hit's damage type, picked in the sink; a Tick has none known and keeps physical, which its number never shows
+        DamageType damageType = DamageType::Physical;
     };
 }

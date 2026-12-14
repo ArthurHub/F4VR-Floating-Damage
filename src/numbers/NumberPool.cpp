@@ -122,7 +122,8 @@ namespace floating_damage
             .sneak = request.sneak,
             .target = request.target,
             .blocked = request.blocked,
-            .bodyPart = request.bodyPart };
+            .bodyPart = request.bodyPart,
+            .damageType = request.damageType };
 
         number.origin = request.position + (request.hmd - request.position).normalized() * (settings.liftCm * look::UNITS_PER_CM);
 

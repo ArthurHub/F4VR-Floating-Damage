@@ -1,9 +1,12 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
+
+#include "numbers/DamageType.h"
 
 // The live Damage Numbers: spawn, the limits and eviction, age, fade, size and drift. Plain std, so it is unit tested in
 // tests/numbers/; the renderer (src/render/NumberRenderer) draws what it holds, and the mod feeds it SpawnRequests.
@@ -92,7 +95,7 @@ namespace floating_damage
     using TargetKey = std::uint64_t;
 
     /**
-     * What a new Damage Number is made from. A damage type's color joins it with its ticket.
+     * What a new Damage Number is made from.
      */
     struct SpawnRequest
     {
@@ -109,6 +112,8 @@ namespace floating_damage
         // they show is the config's call at draw time
         float blocked = 0.0f;
         std::string bodyPart;
+        // a Hit's damage type, colored with bColorByDamageType; none for a Tick's number, which stays cNormal
+        std::optional<DamageType> damageType;
     };
 
     /**
@@ -124,6 +129,7 @@ namespace floating_damage
         TargetKey target = 0;
         float blocked = 0.0f;
         std::string bodyPart;
+        std::optional<DamageType> damageType;
         // the spawn point after the lift
         Vec3 origin;
         // unit drift direction, in the plane that faced the HMD at spawn
