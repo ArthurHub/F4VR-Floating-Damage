@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Config.h"
-#include "numbers/HitAggregation.h"
+#include "numbers/DamageRecord.h"
 
 namespace floating_damage
 {
@@ -33,7 +33,7 @@ namespace floating_damage
 
     SpawnPoint torsoPoint(const RE::Actor& target);
     SpawnPoint headPoint(const RE::Actor& target);
-    SpawnPoint hitSpawnPoint(const RE::Actor& target, const HitNumber& number, NumberAnchor anchor);
+    SpawnPoint hitSpawnPoint(const RE::Actor& target, const DamageRecord& hit, NumberAnchor anchor);
     SpawnPoint streamSpawnPoint(const RE::Actor& target, NumberAnchor anchor);
     bool withinDistance(const RE::NiPoint3& point, const RE::NiPoint3& hmd, float maxMeters);
     const char* pointRuleName(PointRule rule);

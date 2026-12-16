@@ -126,8 +126,10 @@ namespace floating_damage
         const auto hmd = hmdPosition();
         const bool scoped = isScoped();
         for (const auto& number : numbers) {
+            // the Hit with the most damage gives the body part, the impact and the damage type
+            const auto& biggest = _records[number.recordIndex];
             const auto& target = _targets[number.recordIndex];
-            const auto point = hitSpawnPoint(*target, number, g_config.anchor);
+            const auto point = hitSpawnPoint(*target, biggest, g_config.anchor);
             const auto& at = point.at;
             if (!scoped && !withinDistance(at, hmd, g_config.maxDistance)) {
                 ++_captureStats.outOfRange;
@@ -137,23 +139,22 @@ namespace floating_damage
                 ++_captureStats.outOfSight;
                 continue;
             }
-            const bool explosion = _records[number.recordIndex].explosion;
-            spawnNumber({ .value = number.value,
+            spawnNumber({ .content = { .value = number.value,
+                              .crit = number.crit,
+                              .sneak = number.sneak,
+                              .target = number.target,
+                              .blocked = number.blocked,
+                              .bodyPart = biggest.explosion ? std::string{} : bodyPartTag(*target, biggest.limb),
+                              .damageType = biggest.damageType },
                             .position = toVec3(at),
-                            .hmd = toVec3(hmd),
-                            .crit = number.crit,
-                            .sneak = number.sneak,
-                            .target = number.target,
-                            .blocked = number.blocked,
-                            .bodyPart = explosion ? std::string{} : bodyPartTag(*target, number.limb),
-                            .damageType = number.damageType },
+                            .hmd = toVec3(hmd) },
                 NumberOrigin{ .sourceClass = number.sourceClass,
                     .source = number.source,
                     .hits = number.hits,
                     .amount = number.amount,
-                    .limb = number.limb,
+                    .limb = biggest.limb,
                     .fatal = number.fatal,
-                    .explosion = explosion,
+                    .explosion = biggest.explosion,
                     .rule = point.rule,
                     .bone = point.bone });
         }
@@ -216,7 +217,7 @@ namespace floating_damage
                     ++_captureStats.ticksOutOfSight;
                     continue;
                 }
-                spawnNumber({ .value = number.value, .position = toVec3(at), .hmd = toVec3(hmd), .target = number.target, .tick = true },
+                spawnNumber({ .content = { .value = number.value, .target = number.target, .tick = true }, .position = toVec3(at), .hmd = toVec3(hmd) },
                     NumberOrigin{ .kind = RecordKind::Tick,
                         .sourceClass = number.sourceClass,
                         .source = number.source,

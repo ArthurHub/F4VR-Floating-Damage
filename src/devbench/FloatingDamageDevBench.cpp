@@ -61,24 +61,15 @@ namespace floating_damage
         };
 
         /**
-         * One recently spawned number in the state: how it looked when it spawned and where it came from.
+         * One recently spawned number in the state: the number as it spawned, how it looks and where it came from.
          */
         struct RecentRow
         {
-            std::uint32_t serial = 0;
-            int value = 0;
-            TargetKey target = 0;
-            bool crit = false;
-            bool sneak = false;
-            Vec3 position;
+            DamageNumber number;
             std::array<int, 4> color{};
             float size = 0.0f;
-            float blocked = 0.0f;
-            std::string bodyPart;
             // the Tag line the config shows for it now
             std::string tag;
-            std::optional<DamageType> damageType;
-            bool tick = false;
             std::optional<NumberOrigin> origin;
         };
 
@@ -249,30 +240,22 @@ namespace floating_damage
             state.perTarget.clear();
             state.numbers.clear();
             for (const auto& number : numbers) {
-                auto& [targetLive, targetEvicting] = state.perTarget[number.target];
+                auto& [targetLive, targetEvicting] = state.perTarget[number.content.target];
                 (number.evicted() ? state.evicting : state.live)++;
                 (number.evicted() ? targetEvicting : targetLive)++;
                 if (state.numbers.size() >= MAX_LISTED_NUMBERS) {
                     continue;
                 }
-                state.numbers.push_back({ number.serial, number.value, number.target, number.age, numberAlpha(number, settings), number.evicted() });
+                state.numbers.push_back({ number.serial, number.content.value, number.content.target, number.age, numberAlpha(number, settings), number.evicted() });
             }
 
             state.recent.clear();
             for (const auto& [number, color, origin] : mod.recentNumbers()) {
-                state.recent.push_back({ number.serial,
-                    number.value,
-                    number.target,
-                    number.crit,
-                    number.sneak,
-                    number.origin,
+                const auto& content = number.content;
+                state.recent.push_back({ number,
                     color.bytes(),
-                    numberSize(number.value, number.crit, settings),
-                    number.blocked,
-                    number.bodyPart,
-                    tagText(state.config.tags, number.crit, number.sneak, number.bodyPart),
-                    number.damageType,
-                    number.tick,
+                    numberSize(content.value, content.crit, settings),
+                    tagText(state.config.tags, content.crit, content.sneak, content.bodyPart),
                     origin });
             }
 
@@ -332,19 +315,21 @@ namespace floating_damage
 
             auto recent = nlohmann::json::array();
             for (const auto& row : state.recent) {
-                recent.push_back({ { "serial", row.serial },
-                    { "value", row.value },
-                    { "target", targetName(row.target) },
-                    { "crit", row.crit },
-                    { "sneak", row.sneak },
-                    { "position", { row.position.x, row.position.y, row.position.z } },
+                const auto& content = row.number.content;
+                const auto& position = row.number.origin;
+                recent.push_back({ { "serial", row.number.serial },
+                    { "value", content.value },
+                    { "target", targetName(content.target) },
+                    { "crit", content.crit },
+                    { "sneak", content.sneak },
+                    { "position", { position.x, position.y, position.z } },
                     { "color", std::format("#{:02X}{:02X}{:02X}", row.color[0], row.color[1], row.color[2]) },
                     { "size", row.size },
-                    { "blocked", row.blocked },
-                    { "bodyPart", row.bodyPart },
+                    { "blocked", content.blocked },
+                    { "bodyPart", content.bodyPart },
                     { "tag", row.tag },
-                    { "damageType", row.damageType ? nlohmann::json(damageTypeName(*row.damageType)) : nlohmann::json(nullptr) },
-                    { "tick", row.tick },
+                    { "damageType", content.damageType ? nlohmann::json(damageTypeName(*content.damageType)) : nlohmann::json(nullptr) },
+                    { "tick", content.tick },
                     { "origin", originJson(row.origin) } });
             }
             auto labels = nlohmann::json::array();
@@ -500,16 +485,16 @@ namespace floating_damage
                 const float side = (static_cast<float>(target) - static_cast<float>(targets - 1) / 2.0f) * distance * 0.15f;
                 const RE::NiPoint3 offset{ jitter(random), jitter(random), jitter(random) };
                 const auto at = refPoint ? *refPoint + right * side : origin + forward * distance + right * side + drop + offset * distance;
-                g_floatingDamage.spawnNumber({ .value = value,
+                g_floatingDamage.spawnNumber({ .content = { .value = value,
+                                                   .crit = devbench::argBool(args, "crit"),
+                                                   .sneak = devbench::argBool(args, "sneak"),
+                                                   .target = FAKE_TARGET_BASE + static_cast<TargetKey>(target + 1),
+                                                   .blocked = blocked,
+                                                   .bodyPart = bodyPart,
+                                                   .damageType = damageType,
+                                                   .tick = devbench::argBool(args, "tick") },
                     .position = toVec3(at),
-                    .hmd = toVec3(hmd),
-                    .crit = devbench::argBool(args, "crit"),
-                    .sneak = devbench::argBool(args, "sneak"),
-                    .target = FAKE_TARGET_BASE + static_cast<TargetKey>(target + 1),
-                    .blocked = blocked,
-                    .bodyPart = bodyPart,
-                    .damageType = damageType,
-                    .tick = devbench::argBool(args, "tick") });
+                    .hmd = toVec3(hmd) });
             }
             return { { "spawned", count }, { "targets", targets }, { "live", g_floatingDamage.pool().liveCount() } };
         }

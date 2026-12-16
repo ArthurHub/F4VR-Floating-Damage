@@ -16,7 +16,7 @@ namespace
     // a number 10 m (700 units) ahead of an HMD at the origin, looking along +Y
     SpawnRequest ahead(const TargetKey target, const int value = 25)
     {
-        return { .value = value, .position = { 0.0f, 700.0f, 0.0f }, .hmd = {}, .target = target };
+        return { .content = { .value = value, .target = target }, .position = { 0.0f, 700.0f, 0.0f }, .hmd = {} };
     }
 }
 

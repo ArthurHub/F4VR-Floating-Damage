@@ -116,15 +116,7 @@ namespace floating_damage
      */
     DamageNumber NumberPool::spawn(const SpawnRequest& request, const PoolSettings& settings)
     {
-        DamageNumber number{ .serial = _nextSerial++,
-            .value = request.value,
-            .crit = request.crit,
-            .sneak = request.sneak,
-            .target = request.target,
-            .blocked = request.blocked,
-            .bodyPart = request.bodyPart,
-            .damageType = request.damageType,
-            .tick = request.tick };
+        DamageNumber number{ .serial = _nextSerial++, .content = request.content };
 
         number.origin = request.position + (request.hmd - request.position).normalized() * (settings.liftCm * look::UNITS_PER_CM);
 
@@ -135,8 +127,8 @@ namespace floating_damage
         number.driftDirection = right * std::cos(angle) + up * std::sin(angle);
         number.driftDistance = (number.origin - request.hmd).length() * std::tan(toRadians(look::DRIFT_ANGLE_DEG));
 
-        while (liveCount(request.target) >= (std::max)(1, settings.maxPerTarget)) {
-            evictOldest(true, request.target);
+        while (liveCount(request.content.target) >= (std::max)(1, settings.maxPerTarget)) {
+            evictOldest(true, request.content.target);
         }
         while (liveCount() >= (std::max)(1, settings.maxTotal)) {
             evictOldest(false, 0);
@@ -178,7 +170,7 @@ namespace floating_damage
     int NumberPool::liveCount(const TargetKey target) const
     {
         return static_cast<int>(std::ranges::count_if(_numbers, [&](const DamageNumber& number) {
-            return !number.evicted() && number.target == target;
+            return !number.evicted() && number.content.target == target;
         }));
     }
 
@@ -188,7 +180,7 @@ namespace floating_damage
     void NumberPool::evictOldest(const bool sameTarget, const TargetKey target)
     {
         const auto oldest = std::ranges::find_if(_numbers, [&](const DamageNumber& number) {
-            return !number.evicted() && (!sameTarget || number.target == target);
+            return !number.evicted() && (!sameTarget || number.content.target == target);
         });
         if (oldest != _numbers.end()) {
             oldest->evictedAt = oldest->age;

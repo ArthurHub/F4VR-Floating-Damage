@@ -119,12 +119,12 @@ namespace floating_damage
      * A Hit's spawn point: above the Target's head with the head anchor; else its impact, or for an explosion, which reports
      * none, the Target's torso.
      */
-    SpawnPoint hitSpawnPoint(const RE::Actor& target, const HitNumber& number, const NumberAnchor anchor)
+    SpawnPoint hitSpawnPoint(const RE::Actor& target, const DamageRecord& hit, const NumberAnchor anchor)
     {
         if (anchor == NumberAnchor::Head) {
             return headPoint(target);
         }
-        return number.hasImpact ? SpawnPoint{ toNiPoint3(number.impact), PointRule::Impact } : torsoPoint(target);
+        return hit.hasImpact ? SpawnPoint{ toNiPoint3(hit.impact), PointRule::Impact } : torsoPoint(target);
     }
 
     /**

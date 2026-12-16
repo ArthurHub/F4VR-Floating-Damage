@@ -94,16 +94,12 @@ namespace floating_damage
     using TargetKey = std::uint64_t;
 
     /**
-     * What a new Damage Number is made from.
+     * What a Damage Number shows, and the Target it belongs to: set when it spawns, never changed.
      */
-    struct SpawnRequest
+    struct NumberContent
     {
         // the whole number shown
         int value = 0;
-        // the spawn point in the world, before the lift toward the HMD
-        Vec3 position;
-        // the HMD's position at spawn: the drift's plane and distance are taken from it
-        Vec3 hmd;
         bool crit = false;
         bool sneak = false;
         TargetKey target = 0;
@@ -118,20 +114,25 @@ namespace floating_damage
     };
 
     /**
+     * What a new Damage Number is made from: what it shows, and where.
+     */
+    struct SpawnRequest
+    {
+        NumberContent content;
+        // the spawn point in the world, before the lift toward the HMD
+        Vec3 position;
+        // the HMD's position at spawn: the drift's plane and distance are taken from it
+        Vec3 hmd;
+    };
+
+    /**
      * One live Damage Number. It is fixed in the world from its spawn on; only its age changes.
      */
     struct DamageNumber
     {
         // spawn order, counted from 1 since the pool was made
         std::uint32_t serial = 0;
-        int value = 0;
-        bool crit = false;
-        bool sneak = false;
-        TargetKey target = 0;
-        float blocked = 0.0f;
-        std::string bodyPart;
-        std::optional<DamageType> damageType;
-        bool tick = false;
+        NumberContent content;
         // the spawn point after the lift
         Vec3 origin;
         // unit drift direction, in the plane that faced the HMD at spawn

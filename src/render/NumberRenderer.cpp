@@ -132,7 +132,8 @@ namespace floating_damage
     render::Color numberColor(const DamageNumber& number)
     {
         const ColorSettings settings{ .hitKind = g_config.colorHitKind, .byDamageType = g_config.colorByDamageType };
-        switch (pickColor(settings, number.crit, number.sneak, number.damageType, number.tick)) {
+        const auto& content = number.content;
+        switch (pickColor(settings, content.crit, content.sneak, content.damageType, content.tick)) {
         case NumberColor::Crit:
             return g_config.colorCrit;
         case NumberColor::Sneak:
@@ -197,13 +198,14 @@ namespace floating_damage
                 plane = viewPlane(at, frame.viewerPosition);
             }
             const auto color = withAlpha(numberColor(number), alpha);
-            const float size = numberSize(number.value, number.crit, settings);
-            const auto text = std::to_string(number.value);
+            const auto& content = number.content;
+            const float size = numberSize(content.value, content.crit, settings);
+            const auto text = std::to_string(content.value);
             addNumber(frame, text, at, plane, color, size);
             ++drawn;
 
-            auto tag = tagText(tags, number.crit, number.sneak, number.bodyPart);
-            const auto blocked = g_config.blockedDamage ? shownBlocked(number.blocked) : std::nullopt;
+            auto tag = tagText(tags, content.crit, content.sneak, content.bodyPart);
+            const auto blocked = g_config.blockedDamage ? shownBlocked(content.blocked) : std::nullopt;
             if (tag.empty() && !blocked) {
                 continue;
             }

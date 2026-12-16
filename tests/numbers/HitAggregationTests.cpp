@@ -136,10 +136,8 @@ TEST_CASE("HitAggregation: a blast's pellets merge into one number")
     CHECK_THAT(number.blocked, WithinAbs(7.5, 1e-4));
     CHECK(number.crit);
     CHECK_FALSE(number.sneak);
-    // the body part and impact of the biggest
-    CHECK(number.limb == 1);
+    // the biggest gives the body part and the impact
     CHECK(number.recordIndex == 2);
-    CHECK_THAT(number.impact.x, WithinAbs(2.0, 1e-6));
 }
 
 TEST_CASE("HitAggregation: pellets that kill and pass the kill still show whole, judged on the first's health before")
@@ -179,7 +177,7 @@ TEST_CASE("HitAggregation: only the same Source on the same Target merges")
     CHECK(numbers[2].target == OTHER_RAIDER);
 }
 
-TEST_CASE("HitAggregation: merged pellets take the damage type of their biggest Hit")
+TEST_CASE("HitAggregation: merged pellets point at their biggest Hit, which gives the damage type")
 {
     auto small = hit(3.0f);
     small.damageType = DamageType::Physical;
@@ -190,13 +188,13 @@ TEST_CASE("HitAggregation: merged pellets take the damage type of their biggest 
     const DamageRecord records[] = { small, big, last };
     const auto numbers = aggregateHits(records, { .mergePellets = true });
     REQUIRE(numbers.size() == 1);
-    CHECK(numbers[0].damageType == DamageType::Fire);
+    CHECK(records[numbers[0].recordIndex].damageType == DamageType::Fire);
 
     // unmerged, each keeps its own
     const auto apart = aggregateHits(records, { .mergePellets = false });
     REQUIRE(apart.size() == 3);
-    CHECK(apart[0].damageType == DamageType::Physical);
-    CHECK(apart[2].damageType == DamageType::Energy);
+    CHECK(apart[0].recordIndex == 0);
+    CHECK(apart[2].recordIndex == 2);
 }
 
 TEST_CASE("HitAggregation: bMergePellets off, the default, shows every Hit")
