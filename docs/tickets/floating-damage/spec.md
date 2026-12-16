@@ -74,9 +74,9 @@ The player's grenades and mines report the player; a teammate's explosive report
 
 ### The queue
 
-A record holds plain values only: kind (Hit or Tick), frame number, the Target's `ObjectRefHandle` and form ID, Source class and form ID, amount, Blocked Damage, flags, position, limb, damage type, health before. It is pushed under a mutex and drained once a frame on the game thread. Records whose Target handle no longer resolves are dropped.
+A record holds plain values only: kind (Hit or Tick), the Target's `ObjectRefHandle` (beside it in the queue) and form ID, Source class and form ID, amount, Blocked Damage, flags, position, limb, damage type, health before. It is pushed under a mutex and drained once a frame on the game thread. Records whose Target handle no longer resolves are dropped.
 
-- **The frame number** is a counter of the mod's own. The game thread advances it inside the drain's lock, and a record is stamped inside the push's lock. So every record of one frame number is in the same drain, and a blast is never split over two.
+- **The frame number** is a counter of the mod's own. The game thread advances it inside the drain's lock, and a push reads it inside the same lock. So every record of one frame number is in the same drain, and a blast is never split over two: the records of one drain are one frame's, with no frame stamp of their own.
 - **The drain runs every frame,** before `onFrameUpdate()`'s `game::isPlayerLoaded()` check. While no player is loaded its records are dropped, so the queue does not grow during a load.
 
 ## From records to Damage Numbers

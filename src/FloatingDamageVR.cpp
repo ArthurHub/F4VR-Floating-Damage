@@ -125,19 +125,44 @@ namespace floating_damage
 
         const auto hmd = hmdPosition();
         const bool scoped = isScoped();
+
+        // a Target's point this frame for the numbers that spawn above its head or at its torso, not at their impact, and
+        // whether it is in sight: unmerged pellets share them, and each would search the skeleton and cast again
+        struct TargetPoint
+        {
+            std::uint32_t target = 0;
+            SpawnPoint point;
+            std::optional<bool> inSight;
+        };
+
+        std::vector<TargetPoint> targetPoints;
         for (const auto& number : numbers) {
             // the Hit with the most damage gives the body part, the impact and the damage type
             const auto& biggest = _records[number.recordIndex];
             const auto& target = _targets[number.recordIndex];
-            const auto point = hitSpawnPoint(*target, biggest, g_config.anchor);
+            TargetPoint* shared = nullptr;
+            if (g_config.anchor == NumberAnchor::Head || !biggest.hasImpact) {
+                auto it = std::ranges::find(targetPoints, number.target, &TargetPoint::target);
+                if (it == targetPoints.end()) {
+                    it = targetPoints.insert(targetPoints.end(), { .target = number.target, .point = hitSpawnPoint(*target, biggest, g_config.anchor) });
+                }
+                shared = &*it;
+            }
+            const auto point = shared ? shared->point : hitSpawnPoint(*target, biggest, g_config.anchor);
             const auto& at = point.at;
             if (!scoped && !withinDistance(at, hmd, g_config.maxDistance)) {
                 ++_captureStats.outOfRange;
                 continue;
             }
-            if (g_config.lineOfSight && !hasLineOfSight(hmd, at)) {
-                ++_captureStats.outOfSight;
-                continue;
+            if (g_config.lineOfSight) {
+                const bool inSight = shared && shared->inSight ? *shared->inSight : hasLineOfSight(hmd, at);
+                if (shared) {
+                    shared->inSight = inSight;
+                }
+                if (!inSight) {
+                    ++_captureStats.outOfSight;
+                    continue;
+                }
             }
             spawnNumber({ .content = { .value = number.value,
                               .crit = number.crit,
