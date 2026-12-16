@@ -15,11 +15,10 @@ namespace
     constexpr std::uint32_t PLAYER = 0x14;
     constexpr std::uint32_t COMPANION = 0x1D162;
 
-    // a Hit of the player's on a healthy raider, in frame 7
+    // a Hit of the player's on a healthy raider
     DamageRecord hit(const float amount, const SourceClass sourceClass = SourceClass::Player, const std::uint32_t source = PLAYER)
     {
-        return { .frame = 7,
-            .target = RAIDER,
+        return { .target = RAIDER,
             .source = source,
             .sourceClass = sourceClass,
             .amount = amount,
@@ -72,10 +71,8 @@ TEST_CASE("HitAggregation: a Target dead before the Hit shows nothing, the killi
     killing.fatal = true;
     auto corpse = hit(1.1f, SourceClass::None, 0);
     corpse.healthBefore = -7.0f;
-    corpse.frame = 12;
     auto exactlyDead = hit(5.0f);
     exactlyDead.healthBefore = 0.0f;
-    exactlyDead.frame = 13;
     const DamageRecord records[] = { killing, corpse, exactlyDead };
 
     HitCounts counts;
@@ -167,22 +164,19 @@ TEST_CASE("HitAggregation: pellets that kill and pass the kill still show whole,
     CHECK(counts.deadBefore == 2);
 }
 
-TEST_CASE("HitAggregation: only the same Source on the same Target in the same frame merges")
+TEST_CASE("HitAggregation: only the same Source on the same Target merges")
 {
     auto otherTarget = hit(3.0f);
     otherTarget.target = OTHER_RAIDER;
-    auto nextFrame = hit(4.0f);
-    nextFrame.frame = 8;
-    const DamageRecord records[] = { hit(1.0f), hit(2.0f, SourceClass::Ally, COMPANION), otherTarget, nextFrame, hit(5.0f) };
+    const DamageRecord records[] = { hit(1.0f), hit(2.0f, SourceClass::Ally, COMPANION), otherTarget, hit(5.0f) };
 
     const auto numbers = aggregateHits(records, { .sources = ShownSources::Everyone, .mergePellets = true });
-    REQUIRE(numbers.size() == 4);
-    // the first number is the player's two Hits on the raider in frame 7, in the order the first Hits came
+    REQUIRE(numbers.size() == 3);
+    // the first number is the player's two Hits on the raider, in the order the first Hits came
     CHECK(numbers[0].value == 6);
     CHECK(numbers[0].hits == 2);
     CHECK(numbers[1].sourceClass == SourceClass::Ally);
     CHECK(numbers[2].target == OTHER_RAIDER);
-    CHECK(numbers[3].value == 4);
 }
 
 TEST_CASE("HitAggregation: merged pellets take the damage type of their biggest Hit")

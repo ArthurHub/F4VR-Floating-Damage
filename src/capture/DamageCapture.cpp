@@ -169,13 +169,15 @@ namespace floating_damage
             if (type != DamageType::Energy || !weapon) {
                 return type;
             }
-            for (std::uint32_t i = 0; i < weapon->numKeywords; ++i) {
-                const auto keyword = weapon->keywords[i];
-                if (const auto element = keyword ? weaponElement(keyword->GetFormEditorID()) : std::nullopt) {
-                    return *element;
+            auto picked = type;
+            weapon->ForEachKeyword([&picked](const RE::BGSKeyword* keyword) {
+                if (const auto element = weaponElement(keyword->GetFormEditorID())) {
+                    picked = *element;
+                    return RE::BSContainer::ForEachResult::kStop;
                 }
-            }
-            return type;
+                return RE::BSContainer::ForEachResult::kContinue;
+            });
+            return picked;
         }
 
         /**
@@ -211,7 +213,7 @@ namespace floating_damage
                     .sneak = data.flags.all(Flag::kSneakAttack),
                     .fatal = data.flags.all(Flag::kFatal),
                     .explosion = data.flags.all(Flag::kExplosion),
-                    .hasImpact = at.x * at.x + at.y * at.y + at.z * at.z > NO_IMPACT_SQUARED,
+                    .hasImpact = at.SqrLength() > NO_IMPACT_SQUARED,
                     .impact = { at.x, at.y, at.z },
                     .limb = static_cast<int>(static_cast<std::int32_t>(data.damageLimb.underlying())),
                     .healthBefore = healthOf(*target),
@@ -227,14 +229,14 @@ namespace floating_damage
     }
 
     /**
-     * Queues a record, stamped with the current frame number inside the lock, and returns that frame number.
+     * Queues a record and returns the frame number it was queued in, read inside the lock: the drain that takes it is the
+     * one that ends that frame number.
      */
-    std::uint64_t DamageQueue::push(const RE::ObjectRefHandle& target, DamageRecord record)
+    std::uint64_t DamageQueue::push(const RE::ObjectRefHandle& target, const DamageRecord& record)
     {
         std::scoped_lock lock(_lock);
-        record.frame = _frame.load(std::memory_order_relaxed);
         _records.push_back({ target, record });
-        return record.frame;
+        return _frame.load(std::memory_order_relaxed);
     }
 
     /**

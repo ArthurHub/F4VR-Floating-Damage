@@ -27,7 +27,7 @@ namespace floating_damage
 
     /**
      * The records the capture pushes from the game's worker threads, drained once a frame on the game thread. The frame
-     * number is the queue's own counter: the drain advances it inside the lock a push stamps under, so the records of one
+     * number is the queue's own counter: the drain advances it inside the lock a push reads it under, so the records of one
      * frame number are always drained together and a blast's pellets are never split over two drains.
      */
     class DamageQueue
@@ -39,10 +39,10 @@ namespace floating_damage
             return instance;
         }
 
-        std::uint64_t push(const RE::ObjectRefHandle& target, DamageRecord record);
+        std::uint64_t push(const RE::ObjectRefHandle& target, const DamageRecord& record);
         void drain(std::vector<CapturedRecord>& out);
 
-        // the frame number records are stamped with now, read without the lock
+        // the frame number records are queued in now, read without the lock
         std::uint64_t frame() const
         {
             return _frame.load(std::memory_order_relaxed);

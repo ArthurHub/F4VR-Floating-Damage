@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "numbers/HitAggregation.h"
+
 namespace floating_damage
 {
     namespace
@@ -149,7 +151,7 @@ namespace floating_damage
         stream.idle = 0.0f;
         if (record.healthBefore - record.amount <= 0.0f) {
             const auto killing = stream;
-            flushTarget(record.target, killing, out, counts);
+            flushTarget(killing, out, counts);
         }
     }
 
@@ -171,9 +173,10 @@ namespace floating_damage
      * The Target died of a Tick: its killing stream shows what it gathered, rounded and at least 1, and the Target's other
      * streams end with their rest at once, so nothing of its shows after the kill.
      */
-    void TickStreams::flushTarget(const std::uint32_t target, const TickStream& killing, std::vector<TickNumber>& out, TickCounts& counts)
+    void TickStreams::flushTarget(const TickStream& killing, std::vector<TickNumber>& out, TickCounts& counts)
     {
-        out.push_back(numberOf(killing, (std::max)(1, static_cast<int>(std::lround(killing.gathered))), true));
+        const auto target = killing.target;
+        out.push_back(numberOf(killing, shownValue(killing.gathered), true));
         ++counts.shown;
         for (const auto& stream : _streams) {
             if (stream.target == target && stream.source != killing.source) {

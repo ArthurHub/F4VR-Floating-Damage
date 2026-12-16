@@ -9,8 +9,8 @@ namespace floating_damage
         const char* SECTION_ADVANCED = "Advanced";
 
         /**
-     * sSources' word as its enum, read as the framework reads its words (any case, no spaces); an unknown word is the default.
-     */
+         * sSources' word as its enum, read as the framework reads its words (any case, no spaces); an unknown word is the default.
+         */
         ShownSources toShownSources(const std::string_view word)
         {
             const auto token = common::normalizeConfigToken(word);
@@ -24,26 +24,19 @@ namespace floating_damage
         }
 
         /**
-     * sAnchor's word as its enum, as toShownSources reads it; an unknown word is the default, the impact.
-     */
+         * sAnchor's word as its enum, as toShownSources reads it; an unknown word is the default, the impact.
+         */
         NumberAnchor toNumberAnchor(const std::string_view word)
         {
             return common::normalizeConfigToken(word) == "head" ? NumberAnchor::Head : NumberAnchor::Hit;
         }
 
         /**
-     * A float key, kept to the range of its Mods Config slider, so a hand-edited file can't reach a value the math
-     * downstream is not made for (a lifetime or a Tick interval of 0).
-     */
-        float readFloat(const toml::table& config, const char* section, const char* key, const float defaultValue, const float min, const float max)
-        {
-            return std::clamp(config[section][key].value_or(defaultValue), min, max);
-        }
-
-        /**
-     * An int key, kept to the range of its Mods Config slider, as readFloat.
-     */
-        int readInt(const toml::table& config, const char* section, const char* key, const int defaultValue, const int min, const int max)
+         * A number key, kept to the range of its Mods Config slider, so a hand-edited file can't reach a value the math
+         * downstream is not made for (a lifetime or a Tick interval of 0).
+         */
+        template <typename T>
+        T readClamped(const toml::table& config, const char* section, const char* key, const T defaultValue, const T min, const T max)
         {
             return std::clamp(config[section][key].value_or(defaultValue), min, max);
         }
@@ -61,9 +54,9 @@ namespace floating_damage
         blockedDamage = config[DEFAULT_SECTION]["bBlockedDamage"].value_or(false);
         lineOfSight = config[DEFAULT_SECTION]["bLineOfSight"].value_or(true);
         hideBehindWorld = config[DEFAULT_SECTION]["bHideBehindWorld"].value_or(false);
-        maxDistance = readFloat(config, DEFAULT_SECTION, "fMaxDistance", 60.0f, 10.0f, 200.0f);
+        maxDistance = readClamped(config, DEFAULT_SECTION, "fMaxDistance", 60.0f, 10.0f, 200.0f);
 
-        textScale = readFloat(config, SECTION_LOOK, "fTextScale", 0.6f, 0.2f, 1.5f);
+        textScale = readClamped(config, SECTION_LOOK, "fTextScale", 0.6f, 0.2f, 1.5f);
         sizeByDamage = config[SECTION_LOOK]["bSizeByDamage"].value_or(true);
         anchor = toNumberAnchor(config[SECTION_LOOK]["sAnchor"].value_or(std::string("hit")));
         tagCritSneak = config[SECTION_LOOK]["bTagCritSneak"].value_or(true);
@@ -89,18 +82,18 @@ namespace floating_damage
         colorRadiation = color("cRadiation", render::Color::rgba(201, 255, 67));
         colorPoison = color("cPoison", render::Color::rgba(99, 230, 107));
 
-        lifetime = readFloat(config, SECTION_ADVANCED, "fLifetime", 1.6f, 0.5f, 5.0f);
-        driftScale = readFloat(config, SECTION_ADVANCED, "fDriftScale", 1.5f, 0.0f, 3.0f);
-        maxPerTarget = readInt(config, SECTION_ADVANCED, "iMaxPerTarget", 15, 1, 30);
-        maxTotal = readInt(config, SECTION_ADVANCED, "iMaxTotal", 50, 5, 100);
-        dotInterval = readFloat(config, SECTION_ADVANCED, "fDotInterval", 1.0f, 0.25f, 3.0f);
-        dotIdle = readFloat(config, SECTION_ADVANCED, "fDotIdle", 0.25f, 0.1f, 1.0f);
-        evictionFade = readFloat(config, SECTION_ADVANCED, "fEvictionFade", 0.15f, 0.0f, 0.5f);
-        liftCm = readFloat(config, SECTION_ADVANCED, "fLiftCm", 11.0f, 0.0f, 50.0f);
+        lifetime = readClamped(config, SECTION_ADVANCED, "fLifetime", 1.6f, 0.5f, 5.0f);
+        driftScale = readClamped(config, SECTION_ADVANCED, "fDriftScale", 1.5f, 0.0f, 3.0f);
+        maxPerTarget = readClamped(config, SECTION_ADVANCED, "iMaxPerTarget", 15, 1, 30);
+        maxTotal = readClamped(config, SECTION_ADVANCED, "iMaxTotal", 50, 5, 100);
+        dotInterval = readClamped(config, SECTION_ADVANCED, "fDotInterval", 1.0f, 0.25f, 3.0f);
+        dotIdle = readClamped(config, SECTION_ADVANCED, "fDotIdle", 0.25f, 0.1f, 1.0f);
+        evictionFade = readClamped(config, SECTION_ADVANCED, "fEvictionFade", 0.15f, 0.0f, 0.5f);
+        liftCm = readClamped(config, SECTION_ADVANCED, "fLiftCm", 11.0f, 0.0f, 50.0f);
         // bSizeByDamage off flattens the log curve
-        sizeGrowth = sizeByDamage ? readFloat(config, SECTION_ADVANCED, "fSizeGrowth", 0.15f, 0.0f, 1.0f) : 0.0f;
-        critSizeBoost = readFloat(config, SECTION_ADVANCED, "fCritSizeBoost", 1.15f, 1.0f, 2.0f);
-        maxSize = readFloat(config, SECTION_ADVANCED, "fMaxSize", 2.2f, 1.0f, 5.0f);
-        scopeScale = readFloat(config, SECTION_ADVANCED, "fScopeScale", 1.7f, 1.0f, 3.0f);
+        sizeGrowth = sizeByDamage ? readClamped(config, SECTION_ADVANCED, "fSizeGrowth", 0.15f, 0.0f, 1.0f) : 0.0f;
+        critSizeBoost = readClamped(config, SECTION_ADVANCED, "fCritSizeBoost", 1.15f, 1.0f, 2.0f);
+        maxSize = readClamped(config, SECTION_ADVANCED, "fMaxSize", 2.2f, 1.0f, 5.0f);
+        scopeScale = readClamped(config, SECTION_ADVANCED, "fScopeScale", 1.7f, 1.0f, 3.0f);
     }
 }

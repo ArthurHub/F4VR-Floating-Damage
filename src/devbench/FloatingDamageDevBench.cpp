@@ -165,7 +165,6 @@ namespace floating_damage
                 { "source", std::format("{:#x}", origin->source) },
                 { "hits", origin->hits },
                 { "amount", origin->amount },
-                { "blocked", origin->blocked },
                 { "limb", origin->limb },
                 { "fatal", origin->fatal },
                 { "explosion", origin->explosion },
@@ -213,17 +212,8 @@ namespace floating_damage
          */
         float argNumber(const nlohmann::json& args, const char* name, const float fallback)
         {
-            const auto it = args.find(name);
-            if (it == args.end() || it->is_null()) {
-                return fallback;
-            }
-            if (it->is_number()) {
-                return it->get<float>();
-            }
-            if (it->is_string()) {
-                return std::stof(it->get<std::string>());
-            }
-            throw std::invalid_argument(std::format("argument '{}' must be a number", name));
+            const auto text = devbench::argString(args, name);
+            return text.empty() ? fallback : std::stof(text);
         }
 
         /**
@@ -698,7 +688,7 @@ namespace floating_damage
             "spawned, newest first (value, target, crit, sneak, position after the lift, color, size, blocked before rounding, bodyPart (the Tag text made from "
             "the race), tag (the Tag line the config shows now), damageType (a Hit's, null for a Tick's), tick (a Tick stream's number, colored cDamageOverTime), origin: null for "
             "a test number, else sourceClass (player, "
-            "ally, other, none), source, hits merged, amount and blocked before rounding, limb, fatal, explosion, point: the rule that placed it, as anchor names "
+            "ally, other, none), source, hits merged, amount before rounding, limb, fatal, explosion, point: the rule that placed it, as anchor names "
             "them, plus impact, and bone); capture: records drained this frame (depth), "
             "the last frame with any (lastDepth, lastDepthFramesAgo), and since the session loaded the Hits seen, numbers shown and records dropped by "
             "reason (outOfRange: beyond fMaxDistance, never while scoped, outOfSight: cover between the HMD and the spawn point, with bLineOfSight); recent origin.kind is hit or "

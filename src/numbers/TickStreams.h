@@ -96,7 +96,7 @@ namespace floating_damage
         void advance(float delta, const TickSettings& settings, std::vector<TickNumber>& out, TickCounts& counts);
         void gather(const DamageRecord& record, const TickSettings& settings, std::vector<TickNumber>& out, TickCounts& counts);
         TickStream& streamOf(const DamageRecord& record, const TickSettings& settings);
-        void flushTarget(std::uint32_t target, const TickStream& killing, std::vector<TickNumber>& out, TickCounts& counts);
+        void flushTarget(const TickStream& killing, std::vector<TickNumber>& out, TickCounts& counts);
 
         std::vector<TickStream> _streams;
     };

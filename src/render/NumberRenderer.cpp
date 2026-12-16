@@ -169,6 +169,8 @@ namespace floating_damage
     {
         F4CF_PERF_FUNCTION();
         render::PrimitiveDraw frame;
+        // each number is its text and shadow, and as many again for each of its Tag and Blocked Damage
+        frame.texts.reserve(pool.numbers().size() * (2 + (g_config.tagCritSneak || g_config.tagBodyPart ? 2 : 0) + (g_config.blockedDamage ? 2 : 0)));
         frame.viewerPosition = hmdPosition();
         const TagSettings tags{ .critSneak = g_config.tagCritSneak, .bodyPart = g_config.tagBodyPart };
         int drawn = 0;

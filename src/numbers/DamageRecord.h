@@ -65,8 +65,6 @@ namespace floating_damage
     struct DamageRecord
     {
         RecordKind kind = RecordKind::Hit;
-        // the mod's frame counter when the record was queued: the records of one frame are drained together
-        std::uint64_t frame = 0;
         // the Target's form ID, its key in the pool
         std::uint32_t target = 0;
         // the Source's form ID, 0 for none

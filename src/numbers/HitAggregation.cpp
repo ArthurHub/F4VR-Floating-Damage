@@ -16,12 +16,12 @@ namespace floating_damage
         };
 
         /**
-         * Whether two Hits are pellets of one blast, merged with bMergePellets: the same Source on the same Target in the
-         * same frame.
+         * Whether two Hits are pellets of one blast, merged with bMergePellets: the same Source on the same Target. The
+         * records given are one frame's, as the capture drains them.
          */
         bool sameBlast(const DamageRecord& a, const DamageRecord& b)
         {
-            return a.frame == b.frame && a.target == b.target && a.source == b.source && a.sourceClass == b.sourceClass;
+            return a.target == b.target && a.source == b.source && a.sourceClass == b.sourceClass;
         }
 
         /**

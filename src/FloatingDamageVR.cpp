@@ -151,7 +151,6 @@ namespace floating_damage
                     .source = number.source,
                     .hits = number.hits,
                     .amount = number.amount,
-                    .blocked = number.blocked,
                     .limb = number.limb,
                     .fatal = number.fatal,
                     .explosion = explosion,

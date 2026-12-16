@@ -23,23 +23,23 @@ namespace floating_damage
             }
             return part;
         }
-    }
 
-    /**
-     * The game's name for the body part a Hit's damageLimb names on a Target, as VATS shows it: its race's
-     * BGSBodyPartData entry, localized at load. A foot is named as the leg on its side when that leg shares its limb
-     * condition. Empty for no limb (an explosion's -1), a part the race lacks, or one that is no limb. Game thread.
-     */
-    std::string_view bodyPartName(const RE::Actor& target, const int limb)
-    {
-        const auto part = limbPart(target, limb);
-        if (!part) {
-            return {};
+        /**
+         * The game's name for the body part a Hit's damageLimb names on a Target, as VATS shows it: its race's
+         * BGSBodyPartData entry, localized at load. A foot is named as the leg on its side when that leg shares its limb
+         * condition. Empty for no limb (an explosion's -1), a part the race lacks, or one that is no limb. Game thread.
+         */
+        std::string_view bodyPartName(const RE::Actor& target, const int limb)
+        {
+            const auto part = limbPart(target, limb);
+            if (!part) {
+                return {};
+            }
+            if (const auto leg = limbPart(target, footLeg(limb)); leg && leg->data.actorValue == part->data.actorValue) {
+                return leg->partName;
+            }
+            return part->partName;
         }
-        if (const auto leg = limbPart(target, footLeg(limb)); leg && leg->data.actorValue == part->data.actorValue) {
-            return leg->partName;
-        }
-        return part->partName;
     }
 
     /**

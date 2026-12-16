@@ -20,11 +20,9 @@ namespace floating_damage
         RecordKind kind = RecordKind::Hit;
         SourceClass sourceClass = SourceClass::None;
         std::uint32_t source = 0;
-        // the Hits it merges (a stream's: the Ticks it gathered), and their exact health damage and Blocked Damage before
-        // rounding
+        // the Hits it merges (a stream's: the Ticks it gathered), and their exact health damage before rounding
         int hits = 1;
         float amount = 0.0f;
-        float blocked = 0.0f;
         int limb = NO_LIMB;
         bool fatal = false;
         bool explosion = false;
