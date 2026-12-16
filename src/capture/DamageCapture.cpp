@@ -127,11 +127,12 @@ namespace floating_damage
             }
             const DamageRecord record{ .kind = RecordKind::Tick,
                 .target = target->formID,
+                .targetHandle = target->GetHandle().native_handle(),
                 .source = attacker ? attacker->formID : 0,
                 .sourceClass = classifySource(attacker),
                 .amount = amount,
                 .healthBefore = healthOf(*target) + amount };
-            queue.push(target->GetHandle(), record);
+            queue.push(record);
             ++g_ticks;
         }
 
@@ -205,6 +206,7 @@ namespace floating_damage
                 using Flag = RE::HitData::Flag;
                 DamageRecord record{ .kind = RecordKind::Hit,
                     .target = target->formID,
+                    .targetHandle = data.target.native_handle(),
                     .source = aggressor ? aggressor->formID : 0,
                     .sourceClass = classifySource(aggressor.get()),
                     .amount = data.healthDamage,
@@ -218,7 +220,7 @@ namespace floating_damage
                     .limb = static_cast<int>(static_cast<std::int32_t>(data.damageLimb.underlying())),
                     .healthBefore = healthOf(*target),
                     .damageType = hitDamageType(data) };
-                const auto frame = DamageQueue::get().push(data.target, record);
+                const auto frame = DamageQueue::get().push(record);
                 // its damage reaches HandleHealthDamage next, on this thread, as amount -healthDamage
                 if (data.healthDamage > 0.0f) {
                     rememberHit(target->formID, data.healthDamage, frame);
@@ -232,10 +234,10 @@ namespace floating_damage
      * Queues a record and returns the frame number it was queued in, read inside the lock: the drain that takes it is the
      * one that ends that frame number.
      */
-    std::uint64_t DamageQueue::push(const RE::ObjectRefHandle& target, const DamageRecord& record)
+    std::uint64_t DamageQueue::push(const DamageRecord& record)
     {
         std::scoped_lock lock(_lock);
-        _records.push_back({ target, record });
+        _records.push_back(record);
         return _frame.load(std::memory_order_relaxed);
     }
 
@@ -243,7 +245,7 @@ namespace floating_damage
      * Takes every queued record into out (cleared first; the two vectors swap, so neither reallocates once warm) and starts
      * the next frame number. Game thread, once a frame.
      */
-    void DamageQueue::drain(std::vector<CapturedRecord>& out)
+    void DamageQueue::drain(std::vector<DamageRecord>& out)
     {
         out.clear();
         std::scoped_lock lock(_lock);

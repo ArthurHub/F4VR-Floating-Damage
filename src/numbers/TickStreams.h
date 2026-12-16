@@ -32,7 +32,9 @@ namespace floating_damage
         int value = 0;
         // the exact amount it shows, carried fraction included, before rounding
         float amount = 0.0f;
+        // the Target's form ID and its handle's native value, which the game thread resolves to place the number
         std::uint32_t target = 0;
+        std::uint32_t targetHandle = 0;
         std::uint32_t source = 0;
         SourceClass sourceClass = SourceClass::None;
         // the Ticks gathered since the stream's last number
@@ -47,6 +49,8 @@ namespace floating_damage
     struct TickStream
     {
         std::uint32_t target = 0;
+        // the Target's handle's native value, which the game thread resolves to place its numbers and drop it on unload
+        std::uint32_t targetHandle = 0;
         std::uint32_t source = 0;
         SourceClass sourceClass = SourceClass::None;
         // the amount since its last number, the carried fraction included, and the Ticks in it

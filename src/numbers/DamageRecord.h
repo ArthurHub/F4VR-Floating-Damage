@@ -59,14 +59,16 @@ namespace floating_damage
     constexpr int NO_LIMB = -1;
 
     /**
-     * One Hit or Tick as the capture read it on the game's worker thread: plain values only, nothing to resolve later. The
-     * Target's handle travels beside it in the capture's queue, which drops a record whose Target no longer resolves.
+     * One Hit or Tick as the capture read it on the game's worker thread: plain values only. The Target's handle is kept
+     * as its native value, turned back into a handle on the game thread, which drops a record whose Target no longer
+     * resolves.
      */
     struct DamageRecord
     {
         RecordKind kind = RecordKind::Hit;
-        // the Target's form ID, its key in the pool
+        // the Target's form ID, its key in the pool, and its handle's native value
         std::uint32_t target = 0;
+        std::uint32_t targetHandle = 0;
         // the Source's form ID, 0 for none
         std::uint32_t source = 0;
         SourceClass sourceClass = SourceClass::None;

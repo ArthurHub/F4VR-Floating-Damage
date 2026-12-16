@@ -85,8 +85,8 @@ namespace floating_damage
             stats.noPlayer += stats.depth;
             return;
         }
-        for (const auto& [handle, record] : _drained) {
-            const auto ref = handle.get();
+        for (const auto& record : _drained) {
+            const auto ref = RE::ObjectRefHandle(record.targetHandle).get();
             const auto target = ref ? ref->As<RE::Actor>() : nullptr;
             if (!target) {
                 ++stats.unresolved;
@@ -94,9 +94,6 @@ namespace floating_damage
             }
             _records.push_back(record);
             _targets.emplace_back(target);
-            if (record.kind == RecordKind::Tick) {
-                _streamTargets.insert_or_assign(record.target, handle);
-            }
         }
     }
 
@@ -191,16 +188,18 @@ namespace floating_damage
      */
     void FloatingDamageVR::dropUnloadedStreams()
     {
-        std::erase_if(_streamTargets, [this](const auto& entry) {
-            const auto ref = entry.second.get();
-            if (ref && ref->Get3D()) {
-                return false;
+        std::vector<std::uint32_t> unloaded;
+        for (const auto& stream : _ticks.streams()) {
+            const auto ref = RE::ObjectRefHandle(stream.targetHandle).get();
+            if (!ref || !ref->Get3D()) {
+                unloaded.push_back(stream.target);
             }
+        }
+        for (const auto target : unloaded) {
             const auto before = _ticks.streams().size();
-            _ticks.dropTarget(entry.first);
+            _ticks.dropTarget(target);
             _captureStats.streamsUnloaded += static_cast<int>(before - _ticks.streams().size());
-            return true;
-        });
+        }
     }
 
     /**
@@ -211,7 +210,7 @@ namespace floating_damage
     void FloatingDamageVR::spawnTickNumbers()
     {
         F4CF_PERF_SCOPE("spawnTickNumbers");
-        if (_records.empty() && _streamTargets.empty()) {
+        if (_records.empty() && _ticks.streams().empty()) {
             return;
         }
         dropUnloadedStreams();
@@ -229,8 +228,7 @@ namespace floating_damage
             const auto hmd = hmdPosition();
             const bool scoped = isScoped();
             for (const auto& number : numbers) {
-                const auto it = _streamTargets.find(number.target);
-                const auto ref = it != _streamTargets.end() ? it->second.get() : nullptr;
+                const auto ref = RE::ObjectRefHandle(number.targetHandle).get();
                 const auto target = ref ? ref->As<RE::Actor>() : nullptr;
                 const auto point = target ? streamSpawnPoint(*target, g_config.anchor) : SpawnPoint{};
                 const auto& at = point.at;
@@ -253,13 +251,6 @@ namespace floating_damage
                         .bone = point.bone });
             }
         }
-        // the Targets of streams that ended
-        const auto& streams = _ticks.streams();
-        std::erase_if(_streamTargets, [&streams](const auto& entry) {
-            return std::ranges::none_of(streams, [&entry](const TickStream& stream) {
-                return stream.target == entry.first;
-            });
-        });
     }
 
     /**
@@ -289,7 +280,6 @@ namespace floating_damage
         _pool.clear();
         _recent.clear();
         _ticks.clear();
-        _streamTargets.clear();
         _captureStats = {};
         resetPatchCounts();
     }

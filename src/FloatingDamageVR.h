@@ -129,14 +129,12 @@ namespace floating_damage
         static constexpr std::size_t RECENT_NUMBERS = 8;
 
         // game thread
-        // this frame's drained records, and the plain records of those whose Target resolved, beside that Target
-        std::vector<CapturedRecord> _drained;
+        // this frame's drained records, and those whose Target resolved, beside that Target
+        std::vector<DamageRecord> _drained;
         std::vector<DamageRecord> _records;
         std::vector<RE::NiPointer<RE::Actor>> _targets;
         CaptureStats _captureStats;
         TickStreams _ticks;
-        // the Target of each open stream, by form ID, to place its numbers and drop its streams when it unloads
-        std::unordered_map<std::uint32_t, RE::ObjectRefHandle> _streamTargets;
         NumberPool _pool;
         NumberRenderer _renderer;
         std::deque<RecentNumber> _recent;

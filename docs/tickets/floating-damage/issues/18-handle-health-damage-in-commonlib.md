@@ -14,7 +14,7 @@ The Tick patch hard-codes what belongs in FO4-CommonLib. `src/capture/DamageCapt
   - Or add the slot to `RE/Bethesda/VRHookSites.h` with the bytes the unpatched game has there.
   - Tag it `// VR: tested` (checked in [04](04-damage-over-time.md)'s probe and in the game since), and run VRAddressCheck before committing.
 - In the mod, take the slot and the expected function from CommonLib instead of the two constants. Keep the check that warns and chains when another mod already holds the slot.
-- Commit order: the CommonLib change, then the framework's submodule bump and CHANGELOG line, then the mod. The framework's working tree already carries an uncommitted CommonLib bump and CHANGELOG line; fold them in as the global rules say.
+- Commit order: the CommonLib change, then the framework's submodule bump and CHANGELOG line, then the mod.
 
 ## Acceptance criteria
 

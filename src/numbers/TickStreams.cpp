@@ -14,6 +14,7 @@ namespace floating_damage
             return { .value = value,
                 .amount = stream.gathered,
                 .target = stream.target,
+                .targetHandle = stream.targetHandle,
                 .source = stream.source,
                 .sourceClass = stream.sourceClass,
                 .ticks = stream.ticks,
@@ -166,7 +167,8 @@ namespace floating_damage
         if (it != _streams.end()) {
             return *it;
         }
-        return _streams.emplace_back(TickStream{ .target = record.target, .source = record.source, .sourceClass = record.sourceClass, .untilNext = settings.interval });
+        return _streams.emplace_back(
+            TickStream{ .target = record.target, .targetHandle = record.targetHandle, .source = record.source, .sourceClass = record.sourceClass, .untilNext = settings.interval });
     }
 
     /**

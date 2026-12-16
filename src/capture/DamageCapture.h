@@ -5,15 +5,6 @@
 namespace floating_damage
 {
     /**
-     * A record as queued: the plain record, and the Target's handle, which the game thread resolves when it drains.
-     */
-    struct CapturedRecord
-    {
-        RE::ObjectRefHandle target;
-        DamageRecord record;
-    };
-
-    /**
      * What the HandleHealthDamage patch did with its calls since the session loaded, for the devbench state.
      */
     struct PatchCounts
@@ -39,8 +30,8 @@ namespace floating_damage
             return instance;
         }
 
-        std::uint64_t push(const RE::ObjectRefHandle& target, const DamageRecord& record);
-        void drain(std::vector<CapturedRecord>& out);
+        std::uint64_t push(const DamageRecord& record);
+        void drain(std::vector<DamageRecord>& out);
 
         // the frame number records are queued in now, read without the lock
         std::uint64_t frame() const
@@ -52,7 +43,7 @@ namespace floating_damage
         DamageQueue() = default;
 
         std::mutex _lock;
-        std::vector<CapturedRecord> _records;
+        std::vector<DamageRecord> _records;
         // advanced only inside the lock; atomic so the patch can read it without
         std::atomic<std::uint64_t> _frame = 0;
     };
