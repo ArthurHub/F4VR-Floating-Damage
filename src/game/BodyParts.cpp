@@ -54,4 +54,14 @@ namespace floating_damage
         }
         return sidelessName(upperCase(name), upperCase(bodyPartName(target, sidePartner(limb))));
     }
+
+    /**
+     * The bone its race's head entry (Head1, a limb VATS shows) targets in a Target's 3D: its targetName, as nodeName is the
+     * dismember node (a human's Neck). Null with no such entry or bone. Mister Handy's entry is its middle eye, not a head.
+     */
+    RE::NiAVObject* headPartBone(const RE::Actor& target, RE::NiAVObject& root)
+    {
+        const auto part = limbPart(target, RE::BGSBodyPartData::Head1);
+        return part && !part->targetName.empty() ? root.GetObjectByName(part->targetName) : nullptr;
+    }
 }

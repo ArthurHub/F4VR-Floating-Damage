@@ -1,5 +1,6 @@
 #include "SpawnPoint.h"
 
+#include "game/BodyParts.h"
 #include "render/NumberRenderer.h"
 
 // Where a Damage Number spawns, on the game thread: the point before the pool's lift toward the HMD, and whether it is in
@@ -15,7 +16,8 @@ namespace floating_damage
         // game units from a head bone, or the highest bone, up to the spawn point, at the bone's scale: a human's crown is
         // 10-14 above its Head bone, a Protectron's dome as much above its HeadNod
         constexpr float HEAD_CLEARANCE = 20.0f;
-        // the head bones looked up, in order: Head (humans, creatures), HeadNod (the Protectron and the Sentry Bot)
+        // the head bones looked up, in order: Head (humans, creatures), HeadNod (the Protectron and the Sentry Bot). Kept
+        // ahead of the race's head entry, which names a Mister Handy's middle eye, below its other eyes' lenses
         constexpr std::array HEAD_BONES{ "Head", "HeadNod" };
 
         /**
@@ -77,9 +79,9 @@ namespace floating_damage
 
     /**
      * Above the Target's head: HEAD_CLEARANCE up from its head bone (Head, else HeadNod), at the bone's scale; without one
-     * (a Mister Handy, an Eyebot) above its highest bone under COM, over its COM; with no bones the top of its world bound;
-     * with no 3D a head's height above its position. Bounds come last: fire particles swell the root's, and skinned meshes'
-     * stay at their bind pose (an Eyebot's body mesh: radius 71, its center 33 units off the body).
+     * above its highest bone under COM, over its COM (a Mister Handy, an Eyebot); with no COM (a dog) its race's head
+     * entry's bone; else the top of its world bound, which fire particles swell and skinned meshes leave at their bind
+     * pose; with no 3D a head's height above its position.
      */
     SpawnPoint headPoint(const RE::Actor& target)
     {
@@ -108,6 +110,9 @@ namespace floating_damage
                 at.y = com->world.translate.y;
                 return { at, PointRule::TopBone, top->name.c_str() };
             }
+        }
+        if (const auto bone = headPartBone(target, *root)) {
+            return { aboveBone(*bone), PointRule::HeadBone, bone->name.c_str() };
         }
         if (root->worldBound.fRadius > 0.0f) {
             return { root->worldBound.center + RE::NiPoint3{ 0.0f, 0.0f, root->worldBound.fRadius }, PointRule::BoundTop };
