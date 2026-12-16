@@ -3,6 +3,7 @@
 #include "core/render/Color.h"
 #include "numbers/NumberPool.h"
 #include "render/LabelLayout.h"
+#include "render/ScopeLens.h"
 
 namespace floating_damage
 {
@@ -22,6 +23,17 @@ namespace floating_damage
         LabelLayout blockedLayout;
     };
 
+    /**
+     * The layer the numbers are published to: on top of the world, hidden behind it (bHideBehindWorld), or onto a scope's
+     * lens.
+     */
+    enum class NumberLayer
+    {
+        OnTop,
+        Occluded,
+        Scoped,
+    };
+
     inline Vec3 toVec3(const RE::NiPoint3& point)
     {
         return { point.x, point.y, point.z };
@@ -36,23 +48,34 @@ namespace floating_damage
     render::Color numberColor(const DamageNumber& number);
 
     /**
-     * Draws the pool's numbers each frame, on the game thread, into one of two static layers: on top of the world, or with
-     * bHideBehindWorld the occluded one.
+     * Draws the pool's numbers each frame, on the game thread, into one of three static layers: on top of the world, with
+     * bHideBehindWorld the occluded one, and through a scope the scoped one, onto its lens.
      */
     class NumberRenderer
     {
     public:
-        void draw(const NumberPool& pool, const PoolSettings& settings);
+        void draw(const NumberPool& pool, const PoolSettings& settings, const std::optional<ScopeView>& scope);
         void hide();
 
-        bool occluded() const
+        NumberLayer layerShown() const
         {
-            return _occluded;
+            return _layer;
         }
 
         int drawnLastFrame() const
         {
             return _drawn;
+        }
+
+        // the scope view the numbers were mapped onto last frame, none unscoped; and the numbers it hid, off its lens
+        const std::optional<ScopeView>& lensLastFrame() const
+        {
+            return _lens;
+        }
+
+        int offLensLastFrame() const
+        {
+            return _offLens;
         }
 
         // the numbers drawn last frame with a Tag or Blocked Damage, oldest first
@@ -62,10 +85,14 @@ namespace floating_damage
         }
 
     private:
+        void emptyLayer();
+
         // the layer published to last, and whether that was something to draw
-        bool _occluded = false;
+        NumberLayer _layer = NumberLayer::OnTop;
         bool _showing = false;
         int _drawn = 0;
+        int _offLens = 0;
+        std::optional<ScopeView> _lens;
         std::vector<DrawnLabels> _labels;
     };
 }

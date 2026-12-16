@@ -38,6 +38,7 @@ namespace floating_damage
             float dotInterval = 0.0f;
             float dotIdle = 0.0f;
             float textScale = 0.0f;
+            float scopeScale = 0.0f;
             TagSettings tags;
             bool blockedDamage = false;
             ColorSettings colors;
@@ -91,9 +92,11 @@ namespace floating_damage
             double gameTime = 0.0;
             bool paused = false;
             bool scoped = false;
-            bool occluded = false;
+            NumberLayer layer = NumberLayer::OnTop;
             int drawn = 0;
             std::vector<DrawnLabels> labels;
+            std::optional<ScopeView> lens;
+            int offLens = 0;
         };
 
         const char* toWord(const ShownSources sources)
@@ -220,6 +223,7 @@ namespace floating_damage
                 g_config.dotInterval,
                 g_config.dotIdle,
                 g_config.textScale,
+                g_config.scopeScale,
                 { .critSneak = g_config.tagCritSneak, .bodyPart = g_config.tagBodyPart },
                 g_config.blockedDamage,
                 { .hitKind = g_config.colorHitKind, .byDamageType = g_config.colorByDamageType } };
@@ -264,9 +268,11 @@ namespace floating_damage
             state.gameTime = mod.gameTime();
             state.paused = game::isPlayerLoaded() && isGamePaused();
             state.scoped = game::isPlayerLoaded() && isScoped();
-            state.occluded = mod.renderer().occluded();
+            state.layer = mod.renderer().layerShown();
             state.drawn = mod.renderer().drawnLastFrame();
             state.labels = mod.renderer().labelsLastFrame();
+            state.lens = mod.renderer().lensLastFrame();
+            state.offLens = mod.renderer().offLensLastFrame();
         }
 
         /**
@@ -334,6 +340,17 @@ namespace floating_damage
                 labels.push_back(labelsJson(row));
             }
 
+            nlohmann::json lens = nullptr;
+            if (state.lens) {
+                const auto& view = *state.lens;
+                lens = { { "shape", view.lensShape == LensShape::Square ? "square" : "disc" },
+                    { "center", { view.lensCenter.x, view.lensCenter.y, view.lensCenter.z } },
+                    { "radius", view.lensRadius },
+                    { "halfWidth", (view.right - view.left) / 2.0f },
+                    { "halfHeight", (view.top - view.bottom) / 2.0f },
+                    { "offLens", state.offLens } };
+            }
+
             auto streams = nlohmann::json::array();
             for (const auto& stream : state.streams) {
                 streams.push_back({ { "target", targetName(stream.target) },
@@ -382,7 +399,14 @@ namespace floating_damage
                 { "streams", streams },
                 { "capture", captureJson },
                 { "clock", { { "frameDelta", state.frameDelta }, { "gameTime", state.gameTime }, { "paused", state.paused }, { "scoped", state.scoped } } },
-                { "render", { { "layer", state.occluded ? "occluded" : "onTop" }, { "drawn", state.drawn }, { "labels", labels } } },
+                { "render",
+                    { { "layer",
+                          state.layer == NumberLayer::Scoped     ? "scoped"
+                          : state.layer == NumberLayer::Occluded ? "occluded"
+                                                                 : "onTop" },
+                        { "drawn", state.drawn },
+                        { "lens", lens },
+                        { "labels", labels } } },
                 { "config",
                     { { "enabled", state.config.enabled },
                         { "sources", toWord(state.config.sources) },
@@ -396,6 +420,7 @@ namespace floating_damage
                         { "dotInterval", state.config.dotInterval },
                         { "dotIdle", state.config.dotIdle },
                         { "textScale", state.config.textScale },
+                        { "scopeScale", state.config.scopeScale },
                         { "tagCritSneak", state.config.tags.critSneak },
                         { "tagBodyPart", state.config.tags.bodyPart },
                         { "blockedDamage", state.config.blockedDamage },
@@ -405,7 +430,9 @@ namespace floating_damage
 
         /**
          * Spawns test numbers in front of the HMD, at a distance in game units, spread over fake Targets placed side by
-         * side, number i on Target i % targets, each a little off its Target's point so a burst doesn't stack.
+         * side, number i on Target i % targets, each a little off its Target's point so a burst doesn't stack. With scope,
+         * along the scope camera's axis instead, the Targets spread along its right, and with ref at a reference's torso
+         * point; both exactly, with no jitter, to check where a scoped number lands on the lens.
          */
         nlohmann::json spawnTestNumbers(const nlohmann::json& args)
         {
@@ -417,15 +444,40 @@ namespace floating_damage
             const float distance = std::clamp(argNumber(args, "distance", 250.0f), 30.0f, 5000.0f);
 
             const auto hmd = hmdPosition();
+            RE::NiPoint3 origin = hmd;
             RE::NiPoint3 forward{ 0.0f, 1.0f, 0.0f };
-            if (const auto nodes = game::getVRPlayerNodes(); nodes && nodes->hmdNode) {
-                // the node's Y axis in the world: a row of its world rotation, as the framework reads the HMD's axes
-                const auto& rotation = nodes->hmdNode->world.rotate;
-                forward = { rotation.entry[1][0], rotation.entry[1][1], rotation.entry[1][2] };
+            RE::NiPoint3 right;
+            RE::NiPoint3 drop{ 0.0f, 0.0f, -10.0f };
+            float spread = 0.05f;
+            if (devbench::argBool(args, "scope")) {
+                const auto view = scopeView();
+                if (!view) {
+                    throw std::runtime_error("no scope camera and lens to read");
+                }
+                origin = toNiPoint3(view->cameraPosition);
+                forward = toNiPoint3(view->cameraForward);
+                right = toNiPoint3(view->cameraRight);
+                drop = {};
+                spread = 0.0f;
+            } else {
+                if (const auto nodes = game::getVRPlayerNodes(); nodes && nodes->hmdNode) {
+                    // the node's Y axis in the world: a row of its world rotation, as the framework reads the HMD's axes
+                    const auto& rotation = nodes->hmdNode->world.rotate;
+                    forward = { rotation.entry[1][0], rotation.entry[1][1], rotation.entry[1][2] };
+                }
+                forward.z = 0.0f;
+                forward.Unitize();
+                right = { forward.y, -forward.x, 0.0f };
             }
-            forward.z = 0.0f;
-            forward.Unitize();
-            const RE::NiPoint3 right{ forward.y, -forward.x, 0.0f };
+            std::optional<RE::NiPoint3> refPoint;
+            if (!devbench::argString(args, "ref").empty()) {
+                const auto actor = refArgument(args).As<RE::Actor>();
+                if (!actor) {
+                    throw std::invalid_argument("ref is not an actor");
+                }
+                refPoint = torsoPoint(*actor).at;
+                spread = 0.0f;
+            }
 
             const float blocked = argNumber(args, "blocked", 0.0f);
             const auto bodyPart = upperCase(devbench::argString(args, "tag"));
@@ -434,12 +486,12 @@ namespace floating_damage
             if (!typeName.empty() && !damageType) {
                 throw std::invalid_argument(std::format("'{}' is no damage type: physical, energy, fire, cryo, electrical, radiation or poison", typeName));
             }
-            std::uniform_real_distribution<float> jitter(-0.05f, 0.05f);
+            std::uniform_real_distribution<float> jitter(-spread, spread);
             for (int i = 0; i < count; ++i) {
                 const int target = i % targets;
                 const float side = (static_cast<float>(target) - static_cast<float>(targets - 1) / 2.0f) * distance * 0.15f;
                 const RE::NiPoint3 offset{ jitter(random), jitter(random), jitter(random) };
-                const auto at = hmd + forward * distance + right * side + RE::NiPoint3{ 0.0f, 0.0f, -10.0f } + offset * distance;
+                const auto at = refPoint ? *refPoint + right * side : origin + forward * distance + right * side + drop + offset * distance;
                 g_floatingDamage.spawnNumber({ .value = value,
                     .position = toVec3(at),
                     .hmd = toVec3(hmd),
@@ -577,14 +629,16 @@ namespace floating_damage
             "FloatingDamageVR: floating damage numbers over actors hit in VR - the capture of Hits (TESHitEvent sink, queue, Source class, sSources filter, "
             "pellet merging) and of damage over time (HandleHealthDamage vtable patch, Ticks of fire, poison and bleed gathered into streams), spawn points (impact, torso, "
             "above the head: head bones per kind of actor), the line-of-sight and distance checks at spawn (raycast from the HMD), the number pool (live numbers per Target, "
-            "limits, eviction), their draw with Tags (CRIT, SNEAK, body part names from the race) and Blocked Damage, their color (crit, sneak, the Hit's damage type "
+            "limits, eviction), their draw with Tags (CRIT, SNEAK, body part names from the race) and Blocked Damage, mapped onto the vanilla scope's lens "
+            "while scoped, their color (crit, sneak, the Hit's damage type "
             "from its damage type forms, damage over time's own color), and test numbers spawned in front of the HMD");
         // the config's main section is [General], not the mod's name, which devbench's config actions default to
         devbench::setDefaultConfigSection(Config::DEFAULT_SECTION);
 
         devbench::addAction({ .name = "spawn",
             .description = "spawn: test Damage Numbers in front of the HMD, spread over fake Targets side by side (number i on Target i % targets), so both "
-                           "limits can be tried: 60 over 4 Targets meets iMaxTotal, 20 on 1 iMaxPerTarget. They age, drift, fade and evict as real ones",
+                           "limits can be tried: 60 over 4 Targets meets iMaxTotal, 20 on 1 iMaxPerTarget. They age, drift, fade and evict as real ones. "
+                           "scope puts them along the scope camera's axis and ref at an actor's torso, exactly, to check where scoped numbers land on the lens",
             .arguments = { { "damage", devbench::argument("number", "spawn: the value shown, 25 by default") },
                 { "crit", devbench::argument("boolean", "spawn: a critical hit") },
                 { "sneak", devbench::argument("boolean", "spawn: a sneak attack") },
@@ -595,7 +649,11 @@ namespace floating_damage
                     devbench::argument("boolean", "spawn: a damage-over-time (Tick stream) number, colored cDamageOverTime with bColorHitKind whatever crit, sneak and type say") },
                 { "count", devbench::argument("integer", "spawn: how many numbers, 1 by default, at most 200") },
                 { "targets", devbench::argument("integer", "spawn: how many fake Targets the count is spread over, 4 by default, at most 30") },
-                { "distance", devbench::argument("number", "spawn: game units in front of the HMD, 250 by default (70 a meter)") } },
+                { "distance", devbench::argument("number", "spawn: game units in front of the HMD, 250 by default (70 a meter)") },
+                { "scope",
+                    devbench::argument("boolean",
+                        "spawn: along the scope camera's axis instead of the HMD's, while scoped, exactly (no jitter), the Targets spread along its right") },
+                { "ref", devbench::argument("string", "spawn: at this actor's torso point (form ID in hex), exactly, instead of in front of the HMD") } },
             .handler = spawnTestNumbers });
 
         devbench::addAction({ .name = "sight",
@@ -640,11 +698,15 @@ namespace floating_damage
             "dropped by reason; capture.patch: HandleHealthDamage calls queued as Ticks, calls dropped as a Hit's own (hitCalls), and Hits whose call never "
             "came (unmatchedHits, should stay 0); clock: frameDelta and gameTime (game seconds the numbers aged, 0 a frame while paused), paused, scoped (the game's ScopeMenu is "
             "open); render: layer (onTop or "
-            "occluded, by bHideBehindWorld), drawn "
-            "last frame, labels: each number drawn with a Tag or Blocked Damage last frame (serial, distance, numberCapital, numberWidth in game units; tag: text, "
+            "occluded, by bHideBehindWorld; scoped while scoped: drawn at Submit, over the lens), drawn "
+            "last frame, lens: null unless the numbers were mapped onto the scope's lens last frame, else the lens's shape (disc, or square for a Recon scope), center and radius "
+            "(a square's half side, game units), the "
+            "scope camera's halfWidth and halfHeight (tangents) and offLens (numbers "
+            "hidden as the lens doesn't show their point), labels: each number drawn with a Tag or Blocked Damage last frame (serial, distance, numberCapital, numberWidth in game "
+            "units; tag: text, "
             "capital, scale, centerRight and centerUp of its center from the number's; blocked: text, capital, scale, gap from the number's right edge, centerUp; "
             "all but capital in the number's capital height); config: enabled, sources, anchor, "
-            "sizeGrowth (effective), hideBehindWorld, mergePellets, maxDistance (m), lineOfSight, damageOverTime, dotInterval, dotIdle (s), textScale, tagCritSneak, "
+            "sizeGrowth (effective), hideBehindWorld, mergePellets, maxDistance (m), lineOfSight, damageOverTime, dotInterval, dotIdle (s), textScale, scopeScale, tagCritSneak, "
             "tagBodyPart, blockedDamage, colorHitKind, colorByDamageType, as the mod read them",
             captureState,
             stateJson);

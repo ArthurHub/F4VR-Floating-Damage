@@ -85,6 +85,8 @@ namespace floating_damage
         float critSizeBoost = 1.15f;
         // the size cap, before textScale
         float maxSize = 2.2f;
+        // a scoped number's size in the eye over an unscoped one's, at any zoom
+        float scopeScale = 1.7f;
 
     protected:
         virtual void loadConfigInternal(const toml::table& config) override;

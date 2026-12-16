@@ -99,6 +99,7 @@ namespace
         CHECK(fEqual(config.sizeGrowth, 0.15f));
         CHECK(fEqual(config.critSizeBoost, 1.15f));
         CHECK(fEqual(config.maxSize, 2.2f));
+        CHECK(fEqual(config.scopeScale, 1.7f));
     }
 }
 
@@ -154,6 +155,7 @@ TEST_CASE("Config: the shipped config has every key of the spec's table, under i
         { "Advanced", "fSizeGrowth" },
         { "Advanced", "fCritSizeBoost" },
         { "Advanced", "fMaxSize" },
+        { "Advanced", "fScopeScale" },
     });
     for (const auto& [section, key] : keys) {
         INFO(section << "." << key);

@@ -26,14 +26,24 @@ namespace floating_damage
         };
 
         /**
-         * The layer numbers draw in: on top of the world, or hidden behind it. Statics, as the framework never removes a
-         * layer's draw callback.
+         * The layer numbers draw in: on top of the world, hidden behind it, or through a scope. Statics, as the framework
+         * never removes a layer's draw callback.
+         * The scoped layer draws at the debug draw order, the one the framework draws at Submit, over the game's menus: the
+         * scope's lens is drawn as one of them, after the player-space pass the other layers draw in, and would cover them.
          */
-        render::PrimitiveDrawRenderer& layer(const bool occluded)
+        render::PrimitiveDrawRenderer& layer(const NumberLayer which)
         {
             static render::PrimitiveDrawRenderer onTop("FloatingDamageVR numbers", render::DRAW_ORDER_DEFAULT, false);
             static render::PrimitiveDrawRenderer hidden("FloatingDamageVR numbers occluded", render::DRAW_ORDER_DEFAULT, true);
-            return occluded ? hidden : onTop;
+            static render::PrimitiveDrawRenderer scoped("FloatingDamageVR numbers scoped", render::DRAW_ORDER_DEBUG, false);
+            switch (which) {
+            case NumberLayer::Occluded:
+                return hidden;
+            case NumberLayer::Scoped:
+                return scoped;
+            default:
+                return onTop;
+            }
         }
 
         render::Color withAlpha(render::Color color, const float alpha)
@@ -54,6 +64,16 @@ namespace floating_damage
             auto right = forward.Cross(RE::NiPoint3{ 0.0f, 0.0f, 1.0f });
             right.Unitize();
             return { .right = right, .up = right.Cross(forward), .distance = distance };
+        }
+
+        /**
+         * The plane a scoped number's text lies in: the lens disc's, upright in the scope's image, sized for its point's
+         * distance from the viewer times fScopeScale. At 1 it has an unscoped number's size in the eye; text on the lens,
+         * a small disc close to the eye, reads smaller than that, so fScopeScale enlarges it the same at any zoom.
+         */
+        ViewPlane lensPlane(const ScopeView& scope, const RE::NiPoint3& at, const RE::NiPoint3& viewer)
+        {
+            return { .right = toNiPoint3(scope.lensRight), .up = toNiPoint3(scope.lensUp), .distance = (at - viewer).Length() * g_config.scopeScale };
         }
 
         /**
@@ -139,22 +159,39 @@ namespace floating_damage
      * Fills a frame with every visible number at its position, size and alpha now, its Tag under it and its Blocked Damage
      * beside it as the config shows them, and publishes it to the layer bHideBehindWorld picks. A layer switched away from
      * is emptied, and an empty frame is published once, not each frame.
+     * Through a scope (a scope view given), each number is drawn on the lens where the zoomed image shows its point, in
+     * the lens plane at its unscoped size in the eye times fScopeScale, and one the lens doesn't show is hidden: the rest of the view is black. Those
+     * go to the scoped layer, over the lens and with no depth test, as no depth of the zoomed image can hide them.
      */
-    void NumberRenderer::draw(const NumberPool& pool, const PoolSettings& settings)
+    void NumberRenderer::draw(const NumberPool& pool, const PoolSettings& settings, const std::optional<ScopeView>& scope)
     {
         F4CF_PERF_FUNCTION();
         render::PrimitiveDraw frame;
         frame.viewerPosition = hmdPosition();
         const TagSettings tags{ .critSneak = g_config.tagCritSneak, .bodyPart = g_config.tagBodyPart };
         int drawn = 0;
+        _offLens = 0;
         _labels.clear();
         for (const auto& number : pool.numbers()) {
             const float alpha = numberAlpha(number, settings);
             if (alpha <= 0.0f) {
                 continue;
             }
-            const auto at = toNiPoint3(numberPosition(number, settings));
-            const auto plane = viewPlane(at, frame.viewerPosition);
+            const auto world = numberPosition(number, settings);
+            RE::NiPoint3 at;
+            ViewPlane plane;
+            if (scope) {
+                const auto onLens = mapToLens(*scope, world);
+                if (!onLens) {
+                    ++_offLens;
+                    continue;
+                }
+                at = toNiPoint3(onLens->at);
+                plane = lensPlane(*scope, at, frame.viewerPosition);
+            } else {
+                at = toNiPoint3(world);
+                plane = viewPlane(at, frame.viewerPosition);
+            }
             const auto color = withAlpha(numberColor(number), alpha);
             const float size = numberSize(number.value, number.crit, settings);
             const auto text = std::to_string(number.value);
@@ -181,20 +218,21 @@ namespace floating_damage
             _labels.push_back(std::move(labels));
         }
 
-        const bool occluded = g_config.hideBehindWorld;
-        if (occluded != _occluded) {
-            hide();
-            _occluded = occluded;
+        _lens = scope;
+        _drawn = drawn;
+        const auto which = scope ? NumberLayer::Scoped : g_config.hideBehindWorld ? NumberLayer::Occluded : NumberLayer::OnTop;
+        if (which != _layer) {
+            emptyLayer();
+            _layer = which;
         }
         if (frame.empty()) {
-            hide();
+            emptyLayer();
             return;
         }
-        auto& target = layer(occluded);
+        auto& target = layer(which);
         target.ensureInstalled();
         target.publish(std::move(frame));
         _showing = true;
-        _drawn = drawn;
     }
 
     /**
@@ -202,11 +240,21 @@ namespace floating_damage
      */
     void NumberRenderer::hide()
     {
+        emptyLayer();
+        _drawn = 0;
+        _offLens = 0;
+        _lens.reset();
+        _labels.clear();
+    }
+
+    /**
+     * Publishes an empty frame to the layer published to last, once.
+     */
+    void NumberRenderer::emptyLayer()
+    {
         if (_showing) {
-            layer(_occluded).publish(render::PrimitiveDraw{});
+            layer(_layer).publish(render::PrimitiveDraw{});
             _showing = false;
         }
-        _drawn = 0;
-        _labels.clear();
     }
 }

@@ -103,5 +103,6 @@ namespace floating_damage
         sizeGrowth = sizeByDamage ? readFloat(config, SECTION_ADVANCED, "fSizeGrowth", 0.15f, 0.0f, 1.0f) : 0.0f;
         critSizeBoost = readFloat(config, SECTION_ADVANCED, "fCritSizeBoost", 1.15f, 1.0f, 2.0f);
         maxSize = readFloat(config, SECTION_ADVANCED, "fMaxSize", 2.2f, 1.0f, 5.0f);
+        scopeScale = readFloat(config, SECTION_ADVANCED, "fScopeScale", 1.7f, 1.0f, 3.0f);
     }
 }

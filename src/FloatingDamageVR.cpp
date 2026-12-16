@@ -33,6 +33,22 @@ namespace floating_damage
     }
 
     /**
+     * The scope view to draw the numbers onto: none unscoped. Scoped with a camera or lens that can't be read, none too,
+     * so the numbers draw as unscoped rather than vanish, and the log says so.
+     */
+    std::optional<ScopeView> currentScopeView()
+    {
+        if (!isScoped()) {
+            return std::nullopt;
+        }
+        auto view = scopeView();
+        if (!view) {
+            logger::sampleWarn(10000, "Scoped, but the scope camera or lens can't be read: numbers draw as unscoped");
+        }
+        return view;
+    }
+
+    /**
      * Starts a Damage Number in the pool, on the game thread, and keeps it in the recent numbers the devbench state shows,
      * with where it came from.
      */
@@ -276,6 +292,6 @@ namespace floating_damage
         }
         spawnHitNumbers();
         spawnTickNumbers();
-        _renderer.draw(_pool, settings);
+        _renderer.draw(_pool, settings, currentScopeView());
     }
 }
