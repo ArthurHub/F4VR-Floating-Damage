@@ -53,25 +53,69 @@
           "default": "allies",
           "valueOptions": {
             "options": [
-              { "value": "player", "text": "Yours", "help": "Only the damage you deal, your grenades and mines included." },
-              { "value": "allies", "text": "Yours and allies'", "help": "Yours, and your companions' and other followers'." },
-              { "value": "everyone", "text": "Everyone's", "help": "All damage to anyone but you, from enemies, turrets and hazards too." }
+              {
+                "value": "player",
+                "text": "Yours only",
+                "help": "Only the damage you deal, your grenades and mines included."
+              },
+              {
+                "value": "allies",
+                "text": "Yours and allies'",
+                "help": "Yours, and your companions' and other followers'."
+              },
+              {
+                "value": "everyone",
+                "text": "Everyone's",
+                "help": "All damage to anyone but you, from enemies, turrets and hazards too."
+              }
             ]
           },
           "storage": { "path": ["General", "sSources"] }
         },
         {
-          "type": "switcher",
-          "valueType": "bool",
-          "text": "Damage over time",
-          "help": "Fire, poison and bleeding show a number about every second.",
-          "default": true,
-          "storage": { "path": ["General", "bDamageOverTime"] }
+          "type": "stepper",
+          "valueType": "string",
+          "text": "Numbers per target",
+          "help": "A number for each hit, or one total per target that grows with each hit.",
+          "default": "individual",
+          "valueOptions": {
+            "options": [
+              {
+                "value": "individual",
+                "text": "Individual",
+                "help": "A separate new number for every hit."
+              },
+              {
+                "value": "accumulated",
+                "text": "Accumulated",
+                "help": "One number per target that each hit adds to; once it fades, the next hit starts a new one. Damage over time keeps its own numbers."
+              }
+            ]
+          },
+          "storage": { "path": ["General", "sMode"] }
+        },
+        {
+          "type": "stepper",
+          "valueType": "string",
+          "text": "Number position",
+          "help": "Where a hit's number appears.",
+          "default": "hit",
+          "valueOptions": {
+            "options": [
+              { "value": "hit", "text": "Where it hit", "help": "At the spot the hit landed." },
+              {
+                "value": "head",
+                "text": "Above the head",
+                "help": "Above the target's head, for every hit."
+              }
+            ]
+          },
+          "storage": { "path": ["Look", "sAnchor"] }
         },
         {
           "type": "switcher",
           "valueType": "bool",
-          "text": "Blocked damage",
+          "text": "Show blocked damage",
           "help": "The damage armor and resistances absorbed, small, beside the number.",
           "default": false,
           "storage": { "path": ["General", "bBlockedDamage"] }
@@ -79,28 +123,26 @@
         {
           "type": "switcher",
           "valueType": "bool",
-          "text": "Only targets you can see",
-          "help": "Shows no numbers on targets out of your sight.",
-          "default": true,
-          "storage": { "path": ["General", "bLineOfSight"] }
+          "text": "Show body part tag",
+          "help": "The body part hit under the number: HEAD, ARM, LEG.",
+          "default": false,
+          "storage": { "path": ["Look", "bTagBodyPart"] }
         },
         {
           "type": "switcher",
           "valueType": "bool",
-          "text": "Hide behind the world",
-          "help": "Walls and objects hide the numbers behind them. Off, they draw on top of everything.",
-          "default": false,
-          "storage": { "path": ["General", "bHideBehindWorld"] }
+          "text": "Show crit and sneak tags",
+          "help": "CRIT or SNEAK under the number.",
+          "default": true,
+          "storage": { "path": ["Look", "bTagCritSneak"] }
         },
         {
-          "type": "slider",
-          "valueType": "float",
-          "text": "Max distance",
-          "help": "Shows no numbers farther away than this, except while you look through a scope.",
-          "default": 60.0,
-          "valueOptions": { "min": 10.0, "max": 200.0, "step": 5.0 },
-          "display": { "decimals": 0, "unit": "m" },
-          "storage": { "path": ["General", "fMaxDistance"] }
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Show damage over time",
+          "help": "Fire, poison and bleeding show a number about every second.",
+          "default": true,
+          "storage": { "path": ["General", "bDamageOverTime"] }
         }
       ]
     },
@@ -128,36 +170,6 @@
           "storage": { "path": ["Look", "bSizeByDamage"] }
         },
         {
-          "type": "stepper",
-          "valueType": "string",
-          "text": "Number position",
-          "help": "Where a hit's number appears.",
-          "default": "hit",
-          "valueOptions": {
-            "options": [
-              { "value": "hit", "text": "Where it hit", "help": "At the spot the hit landed." },
-              { "value": "head", "text": "Above the head", "help": "Above the target's head, for every hit." }
-            ]
-          },
-          "storage": { "path": ["Look", "sAnchor"] }
-        },
-        {
-          "type": "switcher",
-          "valueType": "bool",
-          "text": "Crit and sneak tags",
-          "help": "CRIT or SNEAK under the number.",
-          "default": true,
-          "storage": { "path": ["Look", "bTagCritSneak"] }
-        },
-        {
-          "type": "switcher",
-          "valueType": "bool",
-          "text": "Body part tag",
-          "help": "The body part hit under the number: HEAD, ARM, LEG.",
-          "default": false,
-          "storage": { "path": ["Look", "bTagBodyPart"] }
-        },
-        {
           "type": "switcher",
           "valueType": "bool",
           "text": "Color crits, sneak attacks and damage over time",
@@ -172,6 +184,22 @@
           "help": "A hit takes its damage type's color: energy, fire, cryo, and the others in Colors.",
           "default": false,
           "storage": { "path": ["Look", "bColorByDamageType"] }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Only targets you can see",
+          "help": "Shows no numbers on targets out of your sight.",
+          "default": true,
+          "storage": { "path": ["General", "bLineOfSight"] }
+        },
+        {
+          "type": "switcher",
+          "valueType": "bool",
+          "text": "Hide behind the world",
+          "help": "Walls and objects hide the numbers behind them. Off, they draw on top of everything.",
+          "default": false,
+          "storage": { "path": ["General", "bHideBehindWorld"] }
         },
         {
           "type": "switcher",
@@ -313,6 +341,16 @@
         {
           "type": "slider",
           "valueType": "float",
+          "text": "Max distance",
+          "help": "Shows no numbers farther away than this, except while you look through a scope.",
+          "default": 60.0,
+          "valueOptions": { "min": 10.0, "max": 200.0, "step": 5.0 },
+          "display": { "decimals": 0, "unit": "m" },
+          "storage": { "path": ["General", "fMaxDistance"] }
+        },
+        {
+          "type": "slider",
+          "valueType": "float",
           "text": "Lifetime",
           "help": "How long a number stays. It fades out over the last part.",
           "default": 1.6,
@@ -429,6 +467,28 @@
           "valueOptions": { "min": 1.0, "max": 3.0, "step": 0.1 },
           "display": { "decimals": 1 },
           "storage": { "path": ["Advanced", "fScopeScale"] }
+        },
+        {
+          "type": "slider",
+          "valueType": "float",
+          "text": "Accumulated: move distance",
+          "help": "A hit this far from an accumulated number moves the number to it. With numbers where the hit landed.",
+          "default": 180.0,
+          "valueOptions": { "min": 10.0, "max": 300.0, "step": 5.0 },
+          "display": { "decimals": 0, "unit": "cm" },
+          "visibleWhen": { "setting": "sMode:General", "equals": "accumulated" },
+          "storage": { "path": ["Advanced", "fAccumulatedMoveCm"] }
+        },
+        {
+          "type": "slider",
+          "valueType": "float",
+          "text": "Accumulated: move time",
+          "help": "How long an accumulated number takes to move to a far hit. 0 jumps there at once.",
+          "default": 0.2,
+          "valueOptions": { "min": 0.0, "max": 1.0, "step": 0.05 },
+          "display": { "decimals": 2, "unit": "s" },
+          "visibleWhen": { "setting": "sMode:General", "equals": "accumulated" },
+          "storage": { "path": ["Advanced", "fAccumulatedMoveTime"] }
         }
       ]
     },

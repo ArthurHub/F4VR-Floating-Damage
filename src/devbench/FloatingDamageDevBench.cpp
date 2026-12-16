@@ -31,6 +31,7 @@ namespace floating_damage
         {
             bool enabled = false;
             ShownSources sources = ShownSources::Player;
+            NumberMode mode = NumberMode::Individual;
             NumberAnchor anchor = NumberAnchor::Hit;
             float sizeGrowth = 0.0f;
             bool hideBehindWorld = false;
@@ -48,7 +49,8 @@ namespace floating_damage
         };
 
         /**
-         * One live number in the state's list: its serial, value, Target, age, alpha and whether it was evicted.
+         * One live number in the state's list: its serial, value, Target, age, alpha, whether it was evicted, and for a total,
+         * the Hits it holds and the seconds since the last.
          */
         struct NumberRow
         {
@@ -58,6 +60,12 @@ namespace floating_damage
             float age = 0.0f;
             float alpha = 0.0f;
             bool evicted = false;
+            bool total = false;
+            int hits = 1;
+            float shownFor = 0.0f;
+            // what a total follows: its Target's position (hit) or head point (head); none for a fixed number
+            const char* follows = nullptr;
+            Vec3 origin;
         };
 
         /**
@@ -111,6 +119,11 @@ namespace floating_damage
             }
         }
 
+        const char* toWord(const NumberMode mode)
+        {
+            return mode == NumberMode::Accumulated ? "accumulated" : "individual";
+        }
+
         const char* toWord(const NumberAnchor anchor)
         {
             return anchor == NumberAnchor::Head ? "head" : "hit";
@@ -159,8 +172,9 @@ namespace floating_damage
                 { "limb", origin->limb },
                 { "fatal", origin->fatal },
                 { "explosion", origin->explosion },
-                { "point", pointRuleName(origin->rule) },
-                { "bone", boneJson(origin->bone) } };
+                { "point", origin->added ? nlohmann::json(nullptr) : nlohmann::json(pointRuleName(origin->rule)) },
+                { "bone", boneJson(origin->bone) },
+                { "addedToTotal", origin->added } };
         }
 
         /**
@@ -216,6 +230,7 @@ namespace floating_damage
             const auto settings = poolSettings();
             state.config = { g_config.enabled,
                 g_config.sources,
+                g_config.mode,
                 g_config.anchor,
                 g_config.sizeGrowth,
                 g_config.hideBehindWorld,
@@ -246,7 +261,17 @@ namespace floating_damage
                 if (state.numbers.size() >= MAX_LISTED_NUMBERS) {
                     continue;
                 }
-                state.numbers.push_back({ number.serial, number.content.value, number.content.target, number.age, numberAlpha(number, settings), number.evicted() });
+                state.numbers.push_back({ number.serial,
+                    number.content.value,
+                    number.content.target,
+                    number.age,
+                    numberAlpha(number, settings),
+                    number.evicted(),
+                    number.content.total,
+                    number.hits,
+                    number.shownFor(),
+                    number.follow ? (number.follow->head ? "head" : "hit") : nullptr,
+                    number.origin });
             }
 
             state.recent.clear();
@@ -254,7 +279,7 @@ namespace floating_damage
                 const auto& content = number.content;
                 state.recent.push_back({ number,
                     color.bytes(),
-                    numberSize(content.value, content.crit, settings),
+                    numberSize(content.value, content.crit, settings) * numberBump(number),
                     tagText(state.config.tags, content.crit, content.sneak, content.bodyPart),
                     origin });
             }
@@ -310,7 +335,12 @@ namespace floating_damage
                     { "target", targetName(row.target) },
                     { "age", row.age },
                     { "alpha", row.alpha },
-                    { "evicted", row.evicted } });
+                    { "evicted", row.evicted },
+                    { "total", row.total },
+                    { "hits", row.hits },
+                    { "shownFor", row.shownFor },
+                    { "follows", row.follows ? nlohmann::json(row.follows) : nlohmann::json(nullptr) },
+                    { "origin", { row.origin.x, row.origin.y, row.origin.z } } });
             }
 
             auto recent = nlohmann::json::array();
@@ -330,6 +360,8 @@ namespace floating_damage
                     { "tag", row.tag },
                     { "damageType", content.damageType ? nlohmann::json(damageTypeName(*content.damageType)) : nlohmann::json(nullptr) },
                     { "tick", content.tick },
+                    { "total", content.total },
+                    { "totalHits", row.number.hits },
                     { "origin", originJson(row.origin) } });
             }
             auto labels = nlohmann::json::array();
@@ -407,6 +439,7 @@ namespace floating_damage
                 { "config",
                     { { "enabled", state.config.enabled },
                         { "sources", toWord(state.config.sources) },
+                        { "mode", toWord(state.config.mode) },
                         { "anchor", toWord(state.config.anchor) },
                         { "sizeGrowth", state.config.sizeGrowth },
                         { "hideBehindWorld", state.config.hideBehindWorld },
@@ -480,23 +513,30 @@ namespace floating_damage
                 throw std::invalid_argument(std::format("'{}' is no damage type: physical, energy, fire, cryo, electrical, radiation or poison", typeName));
             }
             std::uniform_real_distribution<float> jitter(-spread, spread);
+            const bool total = devbench::argBool(args, "accumulated");
+            int added = 0;
             for (int i = 0; i < count; ++i) {
                 const int target = i % targets;
                 const float side = (static_cast<float>(target) - static_cast<float>(targets - 1) / 2.0f) * distance * 0.15f;
                 const RE::NiPoint3 offset{ jitter(random), jitter(random), jitter(random) };
                 const auto at = refPoint ? *refPoint + right * side : origin + forward * distance + right * side + drop + offset * distance;
-                g_floatingDamage.spawnNumber({ .content = { .value = value,
-                                                   .crit = devbench::argBool(args, "crit"),
-                                                   .sneak = devbench::argBool(args, "sneak"),
-                                                   .target = FAKE_TARGET_BASE + static_cast<TargetKey>(target + 1),
-                                                   .blocked = blocked,
-                                                   .bodyPart = bodyPart,
-                                                   .damageType = damageType,
-                                                   .tick = devbench::argBool(args, "tick") },
-                    .position = toVec3(at),
-                    .hmd = toVec3(hmd) });
+                const NumberContent content{ .value = value,
+                    .amount = static_cast<float>(value),
+                    .crit = devbench::argBool(args, "crit"),
+                    .sneak = devbench::argBool(args, "sneak"),
+                    .target = FAKE_TARGET_BASE + static_cast<TargetKey>(target + 1),
+                    .blocked = blocked,
+                    .bodyPart = bodyPart,
+                    .damageType = damageType,
+                    .tick = devbench::argBool(args, "tick"),
+                    .total = total };
+                if (total && g_floatingDamage.addToTotal(content)) {
+                    ++added;
+                    continue;
+                }
+                g_floatingDamage.spawnNumber({ .content = content, .position = toVec3(at), .hmd = toVec3(hmd) });
             }
-            return { { "spawned", count }, { "targets", targets }, { "live", g_floatingDamage.pool().liveCount() } };
+            return { { "spawned", count - added }, { "addedToTotals", added }, { "targets", targets }, { "live", g_floatingDamage.pool().liveCount() } };
         }
 
         /**
@@ -614,7 +654,9 @@ namespace floating_damage
             "FloatingDamageVR: floating damage numbers over actors hit in VR - the capture of Hits (TESHitEvent sink, queue, Source class, sSources filter, "
             "pellet merging) and of damage over time (HandleHealthDamage vtable patch, Ticks of fire, poison and bleed gathered into streams), spawn points (impact, torso, "
             "above the head: head bones per kind of actor), the line-of-sight and distance checks at spawn (raycast from the HMD), the number pool (live numbers per Target, "
-            "limits, eviction), their draw with Tags (CRIT, SNEAK, body part names from the race) and Blocked Damage, mapped onto the vanilla scope's lens "
+            "limits, eviction, the running total per Target of sMode accumulated), their draw with Tags (CRIT, SNEAK, body part names from the race) and Blocked Damage, mapped "
+            "onto the "
+            "vanilla scope's lens "
             "while scoped, their color (crit, sneak, the Hit's damage type "
             "from its damage type forms, damage over time's own color), and test numbers spawned in front of the HMD");
         // the config's main section is [General], not the mod's name, which devbench's config actions default to
@@ -632,6 +674,9 @@ namespace floating_damage
                 { "type", devbench::argument("string", "spawn: a damage type (physical, energy, fire, cryo, electrical, radiation, poison), colored with bColorByDamageType") },
                 { "tick",
                     devbench::argument("boolean", "spawn: a damage-over-time (Tick stream) number, colored cDamageOverTime with bColorHitKind whatever crit, sneak and type say") },
+                { "accumulated",
+                    devbench::argument("boolean",
+                        "spawn: as sMode accumulated, whatever the config says: each number adds to its fake Target's live total, and starts one where there is none") },
                 { "count", devbench::argument("integer", "spawn: how many numbers, 1 by default, at most 200") },
                 { "targets", devbench::argument("integer", "spawn: how many fake Targets the count is spread over, 4 by default, at most 30") },
                 { "distance", devbench::argument("number", "spawn: game units in front of the HMD, 250 by default (70 a meter)") },
@@ -669,12 +714,18 @@ namespace floating_damage
 
         devbench::setStateProvider<ModState>(
             "numbers: live (counting toward the limits) and evicting (fading out after a limit) counts, listed, perTarget counts (targets as hex keys; spawn's "
-            "fake ones are 0xffff0001 up), and list (up to 100, oldest first: serial, value, target, age in game seconds, alpha, evicted); recent: the last 8 "
-            "spawned, newest first (value, target, crit, sneak, position after the lift, color, size, blocked before rounding, bodyPart (the Tag text made from "
-            "the race), tag (the Tag line the config shows now), damageType (a Hit's, null for a Tick's), tick (a Tick stream's number, colored cDamageOverTime), origin: null for "
+            "fake ones are 0xffff0001 up), and list (up to 100, oldest first: serial, value, target, age in game seconds, alpha, evicted, total: a running "
+            "total of sMode accumulated, hits: the Hits it holds, shownFor: game seconds since its last Hit, which its fade counts from, follows: hit (the Target's position, with "
+            "an offset) or "
+            "head (its head point) for a total that moves with its Target, else null, origin: where it is now, before the drift); recent: the last 8 "
+            "spawned or added to a total, newest first, a total as the Hit left it (value, target, crit, sneak, position after the lift, color, size, blocked before rounding, "
+            "bodyPart (the Tag text made from "
+            "the race), tag (the Tag line the config shows now), damageType (a Hit's, null for a Tick's), tick (a Tick stream's number, colored cDamageOverTime), total, "
+            "totalHits, origin: null for "
             "a test number, else sourceClass (player, "
             "ally, other, none), source, hits merged, amount before rounding, limb, fatal, explosion, point: the rule that placed it, as anchor names "
-            "them, plus impact, and bone); capture: records drained this frame (depth), "
+            "them, plus impact, and bone, null with addedToTotal: a Hit added to a live total, which takes no spawn point and no distance or sight check); capture: records "
+            "drained this frame (depth), "
             "the last frame with any (lastDepth, lastDepthFramesAgo), and since the session loaded the Hits seen, numbers shown and records dropped by "
             "reason (outOfRange: beyond fMaxDistance, never while scoped, outOfSight: cover between the HMD and the spawn point, with bLineOfSight); recent origin.kind is hit or "
             "tick (for a tick, "
@@ -690,7 +741,7 @@ namespace floating_damage
             "hidden as the lens doesn't show their point), labels: each number drawn with a Tag or Blocked Damage last frame (serial, distance, numberCapital, numberWidth in game "
             "units; tag: text, "
             "capital, scale, centerRight and centerUp of its center from the number's; blocked: text, capital, scale, gap from the number's right edge, centerUp; "
-            "all but capital in the number's capital height); config: enabled, sources, anchor, "
+            "all but capital in the number's capital height); config: enabled, sources, mode, anchor, "
             "sizeGrowth (effective), hideBehindWorld, mergePellets, maxDistance (m), lineOfSight, damageOverTime, dotInterval, dotIdle (s), textScale, scopeScale, tagCritSneak, "
             "tagBodyPart, blockedDamage, colorHitKind, colorByDamageType, as the mod read them",
             captureState,

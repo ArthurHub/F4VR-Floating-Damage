@@ -32,6 +32,14 @@ namespace floating_damage
         }
 
         /**
+         * sMode's word as its enum, as toShownSources reads it; an unknown word is the default, a number per Hit.
+         */
+        NumberMode toNumberMode(const std::string_view word)
+        {
+            return common::normalizeConfigToken(word) == "accumulated" ? NumberMode::Accumulated : NumberMode::Individual;
+        }
+
+        /**
          * A number key, kept to the range of its Mods Config slider, so a hand-edited file can't reach a value the math
          * downstream is not made for (a lifetime or a Tick interval of 0).
          */
@@ -50,6 +58,7 @@ namespace floating_damage
     {
         enabled = config[DEFAULT_SECTION]["bEnabled"].value_or(true);
         sources = toShownSources(config[DEFAULT_SECTION]["sSources"].value_or(std::string("allies")));
+        mode = toNumberMode(config[DEFAULT_SECTION]["sMode"].value_or(std::string("individual")));
         damageOverTime = config[DEFAULT_SECTION]["bDamageOverTime"].value_or(true);
         blockedDamage = config[DEFAULT_SECTION]["bBlockedDamage"].value_or(false);
         lineOfSight = config[DEFAULT_SECTION]["bLineOfSight"].value_or(true);
@@ -95,5 +104,7 @@ namespace floating_damage
         critSizeBoost = readClamped(config, SECTION_ADVANCED, "fCritSizeBoost", 1.15f, 1.0f, 2.0f);
         maxSize = readClamped(config, SECTION_ADVANCED, "fMaxSize", 2.2f, 1.0f, 5.0f);
         scopeScale = readClamped(config, SECTION_ADVANCED, "fScopeScale", 1.7f, 1.0f, 3.0f);
+        accumulatedMoveCm = readClamped(config, SECTION_ADVANCED, "fAccumulatedMoveCm", 180.0f, 10.0f, 300.0f);
+        accumulatedMoveTime = readClamped(config, SECTION_ADVANCED, "fAccumulatedMoveTime", 0.2f, 0.0f, 1.0f);
     }
 }

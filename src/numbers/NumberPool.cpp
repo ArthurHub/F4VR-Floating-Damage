@@ -4,6 +4,8 @@
 #include <cmath>
 #include <numbers>
 
+#include "numbers/HitAggregation.h"
+
 namespace floating_damage
 {
     namespace
@@ -30,6 +32,32 @@ namespace floating_damage
         right = forward.cross({ 0.0f, 0.0f, 1.0f });
         right = right.length() < TINY_LENGTH ? Vec3{ 1.0f, 0.0f, 0.0f } : right.normalized();
         up = right.cross(forward);
+    }
+
+    /**
+     * A spawn point moved fLiftCm toward the HMD, so a number at the hit does not clip into the Target.
+     */
+    Vec3 liftedPoint(const Vec3& point, const Vec3& hmd, const PoolSettings& settings)
+    {
+        return point + (hmd - point).normalized() * (settings.liftCm * look::UNITS_PER_CM);
+    }
+
+    /**
+     * A following number's offset from the point it follows now: its offset, or while it slides to it (fAccumulatedMoveTime),
+     * the way there from where it was, eased out (1 - (1 - t)^2). The zero vector for a number that does not follow.
+     */
+    Vec3 followOffset(const DamageNumber& number, const PoolSettings& settings)
+    {
+        if (!number.follow) {
+            return {};
+        }
+        const auto& follow = *number.follow;
+        if (follow.slideAt < 0.0f || settings.moveTime <= 0.0f) {
+            return follow.offset;
+        }
+        const float t = std::clamp((number.age - follow.slideAt) / settings.moveTime, 0.0f, 1.0f);
+        const float eased = 1.0f - (1.0f - t) * (1.0f - t);
+        return follow.fromOffset + (follow.offset - follow.fromOffset) * eased;
     }
 
     float Vec3::length() const
@@ -83,17 +111,30 @@ namespace floating_damage
     }
 
     /**
-     * A number's opacity now: its life fade, times its eviction fade once evicted, which reaches 0 fEvictionFade seconds
+     * A number's opacity now: its life fade (a total's from the last Hit added to it), times its eviction fade once evicted, which reaches 0 fEvictionFade seconds
      * after the eviction (at once when that is 0).
      */
     float numberAlpha(const DamageNumber& number, const PoolSettings& settings)
     {
-        auto alpha = lifeAlpha(number.age, settings.lifetime);
+        auto alpha = lifeAlpha(number.shownFor(), settings.lifetime);
         if (number.evicted()) {
             const float since = number.age - number.evictedAt;
             alpha *= settings.evictionFade > 0.0f ? std::clamp(1.0f - since / settings.evictionFade, 0.0f, 1.0f) : 0.0f;
         }
         return alpha;
+    }
+
+    /**
+     * A number's size factor now: a total's BUMP_SCALE as a Hit adds to it, back to 1 linearly over BUMP_TIME; 1 for a
+     * number that only spawned.
+     */
+    float numberBump(const DamageNumber& number)
+    {
+        if (number.hits <= 1) {
+            return 1.0f;
+        }
+        const float left = 1.0f - std::clamp(number.shownFor() / look::BUMP_TIME, 0.0f, 1.0f);
+        return 1.0f + (look::BUMP_SCALE - 1.0f) * left;
     }
 
     /**
@@ -116,9 +157,9 @@ namespace floating_damage
      */
     DamageNumber NumberPool::spawn(const SpawnRequest& request, const PoolSettings& settings)
     {
-        DamageNumber number{ .serial = _nextSerial++, .content = request.content };
+        DamageNumber number{ .serial = _nextSerial++, .content = request.content, .follow = request.follow };
 
-        number.origin = request.position + (request.hmd - request.position).normalized() * (settings.liftCm * look::UNITS_PER_CM);
+        number.origin = liftedPoint(request.position, request.hmd, settings);
 
         Vec3 right, up;
         viewBasis(number.origin, request.hmd, right, up);
@@ -139,7 +180,66 @@ namespace floating_damage
     }
 
     /**
-     * Ages every number by a frame's game time, and drops those past their lifetime or done with their eviction fade.
+     * Adds a Hit to its Target's running total, if one shows (not evicted; advance() drops one past its lifetime): the exact damage and
+     * Blocked Damage sum, the value is the sum rounded as a Hit's, the Hit's crit, sneak, body part and damage type replace
+     * the total's, and the fade starts over; its drift carries on. A following total whose Hit landed (sAnchor hit) more
+     * than fAccumulatedMoveCm from where the total is now moves to the impact, and follows from there: at once, or sliding
+     * over fAccumulatedMoveTime from where it is. None without a total, and the Hit is not added.
+     */
+    std::optional<DamageNumber> NumberPool::addToTotal(const NumberContent& hit, const PoolSettings& settings, const std::optional<Relocation>& landed)
+    {
+        const auto total = std::ranges::find_if(_numbers, [&](const DamageNumber& number) {
+            return number.content.total && !number.evicted() && number.content.target == hit.target;
+        });
+        if (total == _numbers.end()) {
+            return std::nullopt;
+        }
+        auto& content = total->content;
+        content.amount += hit.amount;
+        content.value = shownValue(content.amount);
+        content.blocked += hit.blocked;
+        content.crit = hit.crit;
+        content.sneak = hit.sneak;
+        content.bodyPart = hit.bodyPart;
+        content.damageType = hit.damageType;
+        total->refreshedAt = total->age;
+        ++total->hits;
+        if (landed && total->follow) {
+            auto& follow = *total->follow;
+            const auto offsetNow = followOffset(*total, settings);
+            if ((landed->position - (landed->reference + offsetNow)).length() > settings.moveDistanceCm * look::UNITS_PER_CM) {
+                follow.offset = landed->position - landed->reference;
+                if (settings.moveTime > 0.0f) {
+                    follow.fromOffset = offsetNow;
+                    follow.slideAt = total->age;
+                } else {
+                    follow.slideAt = -1.0f;
+                    total->origin = liftedPoint(landed->position, landed->hmd, settings);
+                }
+            }
+        }
+        return *total;
+    }
+
+    /**
+     * Moves each following number with its Target: its origin is the point it follows now plus its offset, lifted toward
+     * the HMD where it is now. One whose point is none (its Target gone or without 3D) stays where it was.
+     */
+    void NumberPool::follow(const FollowPoint& reference, const Vec3& hmd, const PoolSettings& settings)
+    {
+        for (auto& number : _numbers) {
+            if (!number.follow) {
+                continue;
+            }
+            if (const auto point = reference(*number.follow)) {
+                number.origin = liftedPoint(*point + followOffset(number, settings), hmd, settings);
+            }
+        }
+    }
+
+    /**
+     * Ages every number by a frame's game time, and drops those past their lifetime (a total's counted from the last Hit
+     * added to it) or done with their eviction fade.
      */
     void NumberPool::advance(const float deltaSeconds, const PoolSettings& settings)
     {
@@ -148,7 +248,7 @@ namespace floating_damage
             number.age += delta;
         }
         std::erase_if(_numbers, [&](const DamageNumber& number) {
-            return number.age >= settings.lifetime || (number.evicted() && number.age - number.evictedAt >= settings.evictionFade);
+            return number.shownFor() >= settings.lifetime || (number.evicted() && number.age - number.evictedAt >= settings.evictionFade);
         });
     }
 

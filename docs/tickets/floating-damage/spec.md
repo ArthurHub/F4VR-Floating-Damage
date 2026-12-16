@@ -113,6 +113,18 @@ Ticks gather into a **stream** keyed by Target and Source.
 
 A Hit's number is its value rounded to a whole number; a value above 0 and below 1 shows `1`. Overkill is kept. A stream's numbers follow the rules above.
 
+### Accumulated mode ([21](issues/21-accumulated-total-mode.md))
+
+With `sMode` = `accumulated` (default `individual`: a number per Hit), each Target shows one running total of its Hits, whatever their Source.
+
+- A Hit whose Target has a total showing (not faded out, not evicted) adds to it: the exact damage sums and the value is the sum rounded as above; Blocked Damage sums; crit, sneak, the body part and the damage type are the latest Hit's. The total's fade and lifetime start over, from fully visible, even while it is fading.
+- **It follows its Target**, each frame: above the head, at the head point taken now; with the anchor `hit`, at the Target's position plus the offset its spawn point had from it. Its drift carries on along its path from there. A Target that unloads leaves it where it was.
+- **With the anchor `hit`, a Hit more than `fAccumulatedMoveCm` (180 cm) from where the total is now moves it** to that Hit's impact, and it follows from there: at once, or sliding over `fAccumulatedMoveTime` (0.2 s; 0 jumps), eased out. An explosion's Hit, with no impact, never moves it.
+- Its size follows the total, and each Hit added bumps it ×1.2, back over 0.15 s.
+- A Hit with no total to add to starts one, through the distance and sight checks below. A Hit that adds to a total skips them: no spawn point is taken.
+- Merged pellets add as one Hit; unmerged, one by one, to the same total.
+- Ticks keep their own numbers, as in `individual`.
+
 ### Line of sight and distance ([01](issues/01-v1-behavior-and-options.md))
 
 Checked once, when a number spawns; a number that fails spawns nothing, and a stream's amount is discarded, not carried.
@@ -133,11 +145,11 @@ Checked once, when a number spawns; a number that fails spawns nothing, and a st
 
 ### Motion
 
-- At spawn, a direction is picked at random in the plane facing the HMD, between 190° and 350° (0° right, 90° up): **the lower half**. The number is fixed in the world from then on and never follows the Target.
+- At spawn, a direction is picked at random in the plane facing the HMD, between 190° and 350° (0° right, 90° up): **the lower half**. The number is fixed in the world from then on and never follows the Target; only an accumulated total does ([Accumulated mode](#accumulated-mode-21)).
 - The drift would cover 1.6° of view seen from the HMD at spawn (`distance × tan(1.6°)` game units, times `fDriftScale`), eased out: `eased = 1 − (1 − t / 8.96 s)^2.5`. A number lives 1.6 s, so it covers about 0.6° at `fDriftScale` 1, 0.9° at the default 1.5, and nearly hovers.
 - **Lifetime** `fLifetime` (1.6 s). The fade starts at 56% of it and reaches 0 at its end, through the color's alpha.
 - **The clock is game time:** numbers freeze while the game is paused or a menu stops time, and slow with slowed time.
-- No pop-in or scale animation. Kills get no special style.
+- No pop-in or scale animation, but a total's bump as a Hit adds to it ([Accumulated mode](#accumulated-mode-21)). Kills get no special style.
 
 ### Text and size
 
@@ -211,7 +223,7 @@ Through the vanilla scope (the game's `ScopeMenu` open), the view is black but t
 
 ### Limits ([01](issues/01-v1-behavior-and-options.md), [05](issues/05-look-and-motion.md))
 
-- At most `iMaxPerTarget` (15) live numbers per Target and `iMaxTotal` (50) in all. Tick numbers count like any other.
+- At most `iMaxPerTarget` (15) live numbers per Target and `iMaxTotal` (50) in all. Tick numbers count like any other, and a total counts once.
 - When a new number would pass a limit, the oldest live numbers over it start an eviction fade of `fEvictionFade` (0.15 s) instead of vanishing. Evicting numbers no longer count.
 - The pool is cleared on a save load or a new game (`onGameSessionLoaded()`).
 
@@ -219,7 +231,7 @@ Through the vanilla scope (the game's `ScopeMenu` open), the view is black but t
 
 Every value is a live player option or a constant in code. Everything applies live: `loadConfigInternal()` reads the values, and nothing needs the game restarted.
 
-**Constants in code:** the drift direction (190°–350°), the easing (power 2.5), the travel time (8.96 s), the fade start (56% of the lifetime), the shadow (offset 10%, black at 85%), the Tag and Blocked Damage scales and offsets.
+**Constants in code:** the drift direction (190°–350°), the easing (power 2.5), the travel time (8.96 s), the fade start (56% of the lifetime), the shadow (offset 10%, black at 85%), a total's bump (×1.2, back over 0.15 s), the Tag and Blocked Damage scales and offsets.
 
 **The main section is `[General]`**, not the mod's name: `Config.cpp`'s `DEFAULT_SECTION` becomes `"General"`, and the repo's CLAUDE.md line saying it must match `NAME` changes with it. `iVersion` stays 1 until v1 ships: a key moved or a default changed before then needs no migration. A string choice is a lowercase word.
 
@@ -227,6 +239,7 @@ Every value is a live player option or a constant in code. Everything applies li
 |---|---|---|---|---|
 | General | `bEnabled` | `true` | | Off stops new numbers |
 | | `sSources` | `"allies"` | `player`, `allies`, `everyone` | Whose damage shows |
+| | `sMode` | `"individual"` | `individual`, `accumulated` | A number per Hit, or a running total per Target ([Accumulated mode](#accumulated-mode-21)) |
 | | `bDamageOverTime` | `true` | | Ticks get numbers |
 | | `bBlockedDamage` | `false` | | |
 | | `bLineOfSight` | `true` | | Hide numbers on Targets the player can't see |
@@ -253,6 +266,8 @@ Every value is a live player option or a constant in code. Everything applies li
 | | `fCritSizeBoost` | `1.15` | 1–2 | |
 | | `fMaxSize` | `2.2` | 1–5 | Before `fTextScale` |
 | | `fScopeScale` | `1.7` | 1–3 | A scoped number's size in the eye over an unscoped one's |
+| | `fAccumulatedMoveCm` | `180.0` | 10–300 | cm from an accumulated total beyond which a Hit moves it (anchor `hit`) |
+| | `fAccumulatedMoveTime` | `0.2` | 0–1 | Seconds that move takes; 0 jumps |
 
 The shipped file keeps the framework's `[Debug]` section as it is, with `bDebugDrawEnabled` off.
 
@@ -267,7 +282,7 @@ The shipped file keeps the framework's `[Debug]` section as it is, with `bDebugD
 5. **Developer**: folded shut, as the template has it (log level, debug draw).
 
 - Conditions: `cCrit` and `cSneak` show only while `bColorHitKind` is on, `cDamageOverTime` only while both `bColorHitKind` and `bDamageOverTime` are on, the seven type colors only while `bColorByDamageType` is on, `fDotInterval` and `fDotIdle` only while `bDamageOverTime` is on.
-- `sSources` and `sAnchor` are steppers with a `help` for each option.
+- `sSources`, `sMode` and `sAnchor` are steppers with a `help` for each option.
 - Numbers are sliders with units (`m`, `s`, `cm`). Colors are `cf.color` rows with `"valueOptions": { "alpha": false }`.
 - No Help section until there is a wiki URL.
 - pre-commit's `config-spec-check` keeps the page and the TOML in step.

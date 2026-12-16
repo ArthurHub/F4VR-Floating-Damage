@@ -199,7 +199,7 @@ namespace floating_damage
             }
             const auto color = withAlpha(numberColor(number), alpha);
             const auto& content = number.content;
-            const float size = numberSize(content.value, content.crit, settings);
+            const float size = numberSize(content.value, content.crit, settings) * numberBump(number);
             const auto text = std::to_string(content.value);
             addNumber(frame, text, at, plane, color, size);
             ++drawn;

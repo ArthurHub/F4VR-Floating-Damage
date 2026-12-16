@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <random>
 #include <string>
@@ -66,6 +67,9 @@ namespace floating_damage
         constexpr float BASE_SIZE = 2.0f;
         // game units in a cm: 70 a meter
         constexpr float UNITS_PER_CM = 0.7f;
+        // a total's size, times this as a Hit adds to it, back to 1 linearly over BUMP_TIME seconds
+        constexpr float BUMP_SCALE = 1.2f;
+        constexpr float BUMP_TIME = 0.15f;
     }
 
     /**
@@ -88,18 +92,25 @@ namespace floating_damage
         float maxSize = 2.2f;
         int maxPerTarget = 15;
         int maxTotal = 50;
+        // cm from where a following total is now beyond which a Hit moves it to its impact, and seconds the move takes:
+        // 0 jumps
+        float moveDistanceCm = 180.0f;
+        float moveTime = 0.2f;
     };
 
     // which Target a number belongs to, for the per-Target limit: the caller's key, such as the Target's form ID
     using TargetKey = std::uint64_t;
 
     /**
-     * What a Damage Number shows, and the Target it belongs to: set when it spawns, never changed.
+     * What a Damage Number shows, and the Target it belongs to: set when it spawns, and changed after only in a total, by
+     * each Hit added to it.
      */
     struct NumberContent
     {
         // the whole number shown
         int value = 0;
+        // the exact damage before rounding, which a total sums
+        float amount = 0.0f;
         bool crit = false;
         bool sneak = false;
         TargetKey target = 0;
@@ -111,6 +122,23 @@ namespace floating_damage
         std::optional<DamageType> damageType;
         // a Tick stream's number, colored cDamageOverTime
         bool tick = false;
+        // a Target's running total (sMode accumulated), which the Target's next Hits add to while it shows
+        bool total = false;
+    };
+
+    /**
+     * How a running total follows its Target: the offset of its spawn point (before the lift) from the point it follows,
+     * which the mod takes again each frame: the Target's position (sAnchor hit), or the point above its head (head, offset
+     * 0). The handle finds the Target; the pool keeps it, and head, for the mod.
+     */
+    struct Follow
+    {
+        Vec3 offset;
+        std::uint32_t handle = 0;
+        bool head = false;
+        // a slide to offset from fromOffset, which started at this age of the number; negative for none
+        Vec3 fromOffset;
+        float slideAt = -1.0f;
     };
 
     /**
@@ -123,10 +151,27 @@ namespace floating_damage
         Vec3 position;
         // the HMD's position at spawn: the drift's plane and distance are taken from it
         Vec3 hmd;
+        // a running total's following of its Target; none stays where it spawned
+        std::optional<Follow> follow;
     };
 
     /**
-     * One live Damage Number. It is fixed in the world from its spawn on; only its age changes.
+     * Where a Hit added to a total landed, to move the total there when it is far from it: its impact, the point the total
+     * follows (the Target's position) now, and the HMD's position.
+     */
+    struct Relocation
+    {
+        Vec3 position;
+        Vec3 reference;
+        Vec3 hmd;
+    };
+
+    // the point a following number follows now, from its Follow; none leaves it where it is
+    using FollowPoint = std::function<std::optional<Vec3>(const Follow&)>;
+
+    /**
+     * One live Damage Number. It is fixed in the world from its spawn on; only its age changes, and a total's content as Hits
+     * add to it.
      */
     struct DamageNumber
     {
@@ -139,8 +184,15 @@ namespace floating_damage
         Vec3 driftDirection;
         // world distance of the whole drift at fDriftScale 1
         float driftDistance = 0.0f;
-        // seconds of game time since spawn
+        // seconds of game time since spawn: the drift's clock
         float age = 0.0f;
+        // the age the last Hit added to a total came at, 0 for any other number: the fade's and the lifetime's clock starts
+        // there
+        float refreshedAt = 0.0f;
+        // the Hits a total holds, 1 for any other number
+        int hits = 1;
+        // a running total's following of its Target; none for a number fixed where it spawned
+        std::optional<Follow> follow;
         // the age its eviction fade started at; negative while it is not evicted
         float evictedAt = -1.0f;
 
@@ -148,13 +200,22 @@ namespace floating_damage
         {
             return evictedAt >= 0.0f;
         }
+
+        // seconds of game time since spawn, or since the last Hit added to a total
+        float shownFor() const
+        {
+            return age - refreshedAt;
+        }
     };
 
     void viewBasis(const Vec3& at, const Vec3& viewer, Vec3& right, Vec3& up);
+    Vec3 liftedPoint(const Vec3& point, const Vec3& hmd, const PoolSettings& settings);
+    Vec3 followOffset(const DamageNumber& number, const PoolSettings& settings);
     float numberSize(int value, bool crit, const PoolSettings& settings);
     float driftEasing(float age);
     float lifeAlpha(float age, float lifetime);
     float numberAlpha(const DamageNumber& number, const PoolSettings& settings);
+    float numberBump(const DamageNumber& number);
     Vec3 numberPosition(const DamageNumber& number, const PoolSettings& settings);
 
     /**
@@ -166,6 +227,8 @@ namespace floating_damage
         explicit NumberPool(std::uint32_t seed = std::random_device{}());
 
         DamageNumber spawn(const SpawnRequest& request, const PoolSettings& settings);
+        std::optional<DamageNumber> addToTotal(const NumberContent& hit, const PoolSettings& settings, const std::optional<Relocation>& landed = std::nullopt);
+        void follow(const FollowPoint& reference, const Vec3& hmd, const PoolSettings& settings);
         void advance(float deltaSeconds, const PoolSettings& settings);
         void clear();
 

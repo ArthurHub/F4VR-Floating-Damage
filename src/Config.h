@@ -18,6 +18,15 @@ namespace floating_damage
     };
 
     /**
+     * What a Target's Hits show (sMode): a number per Hit, or one running total that each Hit adds to while it shows.
+     */
+    enum class NumberMode : std::uint8_t
+    {
+        Individual,
+        Accumulated
+    };
+
+    /**
      * The mod's config: data/config/FloatingDamageVR.toml, embedded as the default and reloaded live from the user's copy.
      * The members are read on the game thread, where the framework applies every load.
      */
@@ -34,6 +43,7 @@ namespace floating_damage
         // [General]
         bool enabled = true;
         ShownSources sources = ShownSources::Allies;
+        NumberMode mode = NumberMode::Individual;
         bool damageOverTime = true;
         bool blockedDamage = false;
         bool lineOfSight = true;
@@ -87,6 +97,10 @@ namespace floating_damage
         float maxSize = 2.2f;
         // a scoped number's size in the eye over an unscoped one's, at any zoom
         float scopeScale = 1.7f;
+        // sMode accumulated, sAnchor hit: cm from where a total is beyond which a Hit moves it, and seconds the move takes
+        // (0 jumps)
+        float accumulatedMoveCm = 180.0f;
+        float accumulatedMoveTime = 0.2f;
 
     protected:
         virtual void loadConfigInternal(const toml::table& config) override;

@@ -13,6 +13,9 @@ bEnabled = true
 # Whose damage shows: "player" (yours), "allies" (yours and your companions'), "everyone" (all damage).
 sSources = "allies"
 
+# What a target's hits show: "individual" (a number per hit), "accumulated" (one number per target that each hit adds to while it shows).
+sMode = "individual"
+
 # Damage over time (fire, poison, bleed) shows as a number about every second.
 bDamageOverTime = true
 
@@ -108,6 +111,11 @@ fMaxSize = 2.2
 
 # Numbers seen through a scope, times their size in the world, at any zoom (1 - 3).
 fScopeScale = 1.7
+
+# Accumulated numbers at the hit: a hit this many cm from the number (10 - 300) moves it there,
+# over this many seconds (0 - 1.0; 0 jumps).
+fAccumulatedMoveCm = 180.0
+fAccumulatedMoveTime = 0.2
 
 
 [Debug]

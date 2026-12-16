@@ -29,6 +29,8 @@ namespace floating_damage
         // the rule that placed its spawn point, and the bone for a bone's rule
         PointRule rule = PointRule::Impact;
         std::string bone;
+        // a Hit added to its Target's live total (sMode accumulated), which took no spawn point
+        bool added = false;
     };
 
     /**
@@ -76,6 +78,7 @@ namespace floating_damage
         {}
 
         void spawnNumber(const SpawnRequest& request, const std::optional<NumberOrigin>& origin = std::nullopt);
+        bool addToTotal(const NumberContent& hit, const std::optional<Relocation>& landed = std::nullopt, const std::optional<NumberOrigin>& origin = std::nullopt);
 
         // game thread: what the devbench state reads
         const CaptureStats& captureStats() const
@@ -120,8 +123,10 @@ namespace floating_damage
         virtual void onFrameUpdate() override;
 
     private:
+        void rememberNumber(const DamageNumber& number, const std::optional<NumberOrigin>& origin);
         void drainCapture(bool playerLoaded);
         void spawnHitNumbers();
+        void followTargets();
         void dropUnloadedStreams();
         void spawnTickNumbers();
 

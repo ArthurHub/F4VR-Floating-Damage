@@ -29,7 +29,9 @@ namespace floating_damage
             .critSizeBoost = g_config.critSizeBoost,
             .maxSize = g_config.maxSize,
             .maxPerTarget = g_config.maxPerTarget,
-            .maxTotal = g_config.maxTotal };
+            .maxTotal = g_config.maxTotal,
+            .moveDistanceCm = g_config.accumulatedMoveCm,
+            .moveTime = g_config.accumulatedMoveTime };
     }
 
     /**
@@ -54,7 +56,28 @@ namespace floating_damage
      */
     void FloatingDamageVR::spawnNumber(const SpawnRequest& request, const std::optional<NumberOrigin>& origin)
     {
-        const auto number = _pool.spawn(request, poolSettings());
+        rememberNumber(_pool.spawn(request, poolSettings()), origin);
+    }
+
+    /**
+     * Adds a Hit to its Target's live total in the pool, on the game thread, moving the total to where the Hit landed when
+     * that is far from it, and keeps the total as it now is in the recent numbers. False, with nothing added, when the
+     * Target has no total showing.
+     */
+    bool FloatingDamageVR::addToTotal(const NumberContent& hit, const std::optional<Relocation>& landed, const std::optional<NumberOrigin>& origin)
+    {
+        const auto total = _pool.addToTotal(hit, poolSettings(), landed);
+        if (total) {
+            rememberNumber(*total, origin);
+        }
+        return total.has_value();
+    }
+
+    /**
+     * Keeps a number as it spawned, or a total as a Hit left it, in the recent numbers the devbench state shows, newest first.
+     */
+    void FloatingDamageVR::rememberNumber(const DamageNumber& number, const std::optional<NumberOrigin>& origin)
+    {
         _recent.push_front({ number, numberColor(number), origin });
         if (_recent.size() > RECENT_NUMBERS) {
             _recent.pop_back();
@@ -102,7 +125,9 @@ namespace floating_damage
      * impact (an explosion's at the Target's torso), or above the Target's head with sAnchor head, and dropped beyond
      * fMaxDistance from the HMD (not while scoped) or, with bLineOfSight, when cover hides its spawn point from the HMD.
      * Each carries its Blocked Damage, body part Tag (none for an explosion) and damage type, shown or not by the config at
-     * draw time.
+     * draw time. With sMode accumulated, a Hit whose Target has a total showing adds to it instead, with no spawn point, distance
+     * or sight check (with sAnchor hit, a Hit far from the total moves it to its impact); one without starts a total, through
+     * the checks, which follows its Target.
      */
     void FloatingDamageVR::spawnHitNumbers()
     {
@@ -122,6 +147,7 @@ namespace floating_damage
 
         const auto hmd = hmdPosition();
         const bool scoped = isScoped();
+        const bool totals = g_config.mode == NumberMode::Accumulated;
 
         // a Target's point this frame for the numbers that spawn above its head or at its torso, not at their impact, and
         // whether it is in sight: unmerged pellets share them, and each would search the skeleton and cast again
@@ -137,6 +163,35 @@ namespace floating_damage
             // the Hit with the most damage gives the body part, the impact and the damage type
             const auto& biggest = _records[number.recordIndex];
             const auto& target = _targets[number.recordIndex];
+            const NumberContent content{ .value = number.value,
+                .amount = number.amount,
+                .crit = number.crit,
+                .sneak = number.sneak,
+                .target = number.target,
+                .blocked = number.blocked,
+                .bodyPart = biggest.explosion ? std::string{} : bodyPartTag(*target, biggest.limb),
+                .damageType = biggest.damageType,
+                .total = totals };
+            NumberOrigin origin{ .sourceClass = number.sourceClass,
+                .source = number.source,
+                .hits = number.hits,
+                .amount = number.amount,
+                .limb = biggest.limb,
+                .fatal = number.fatal,
+                .explosion = biggest.explosion };
+            const auto targetPosition = toVec3(target->data.location);
+            if (totals) {
+                origin.added = true;
+                std::optional<Relocation> landed;
+                if (g_config.anchor == NumberAnchor::Hit && biggest.hasImpact) {
+                    landed = Relocation{ .position = biggest.impact, .reference = targetPosition, .hmd = toVec3(hmd) };
+                }
+                if (addToTotal(content, landed, origin)) {
+                    continue;
+                }
+                origin.added = false;
+            }
+
             TargetPoint* shared = nullptr;
             if (g_config.anchor == NumberAnchor::Head || !biggest.hasImpact) {
                 auto it = std::ranges::find(targetPoints, number.target, &TargetPoint::target);
@@ -161,25 +216,40 @@ namespace floating_damage
                     continue;
                 }
             }
-            spawnNumber({ .content = { .value = number.value,
-                              .crit = number.crit,
-                              .sneak = number.sneak,
-                              .target = number.target,
-                              .blocked = number.blocked,
-                              .bodyPart = biggest.explosion ? std::string{} : bodyPartTag(*target, biggest.limb),
-                              .damageType = biggest.damageType },
-                            .position = toVec3(at),
-                            .hmd = toVec3(hmd) },
-                NumberOrigin{ .sourceClass = number.sourceClass,
-                    .source = number.source,
-                    .hits = number.hits,
-                    .amount = number.amount,
-                    .limb = biggest.limb,
-                    .fatal = number.fatal,
-                    .explosion = biggest.explosion,
-                    .rule = point.rule,
-                    .bone = point.bone });
+            origin.rule = point.rule;
+            origin.bone = point.bone;
+            std::optional<Follow> follow;
+            if (totals) {
+                // above the head it follows the head point itself, else the Target's position with the spawn point's offset
+                const bool head = g_config.anchor == NumberAnchor::Head;
+                follow = Follow{ .offset = head ? Vec3{} : toVec3(at) - targetPosition, .handle = biggest.targetHandle, .head = head };
+            }
+            spawnNumber({ .content = content, .position = toVec3(at), .hmd = toVec3(hmd), .follow = follow }, origin);
         }
+    }
+
+    /**
+     * Moves each running total with its Target, once a frame: above the head to the head point taken now, else to the
+     * Target's position plus the total's offset. A Target that no longer resolves, or has no 3D, leaves its total in place.
+     */
+    void FloatingDamageVR::followTargets()
+    {
+        F4CF_PERF_SCOPE("followTargets");
+        if (_pool.numbers().empty()) {
+            return;
+        }
+        const auto hmd = toVec3(hmdPosition());
+        _pool.follow(
+            [](const Follow& follow) -> std::optional<Vec3> {
+                const auto ref = RE::ObjectRefHandle(follow.handle).get();
+                const auto target = ref ? ref->As<RE::Actor>() : nullptr;
+                if (!target || !target->Get3D()) {
+                    return std::nullopt;
+                }
+                return toVec3(follow.head ? headPoint(*target).at : target->data.location);
+            },
+            hmd,
+            poolSettings());
     }
 
     /**
@@ -240,7 +310,7 @@ namespace floating_damage
                     ++_captureStats.ticksOutOfSight;
                     continue;
                 }
-                spawnNumber({ .content = { .value = number.value, .target = number.target, .tick = true }, .position = toVec3(at), .hmd = toVec3(hmd) },
+                spawnNumber({ .content = { .value = number.value, .amount = number.amount, .target = number.target, .tick = true }, .position = toVec3(at), .hmd = toVec3(hmd) },
                     NumberOrigin{ .kind = RecordKind::Tick,
                         .sourceClass = number.sourceClass,
                         .source = number.source,
@@ -305,6 +375,7 @@ namespace floating_damage
             F4CF_PERF_SCOPE("advancePool");
             _pool.advance(_lastFrameDelta, settings);
         }
+        followTargets();
         spawnHitNumbers();
         spawnTickNumbers();
         _renderer.draw(_pool, settings, currentScopeView());

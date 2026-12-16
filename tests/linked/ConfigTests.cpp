@@ -16,6 +16,7 @@ using f4cf::common::fEqual;
 using f4cf::render::Color;
 using floating_damage::Config;
 using floating_damage::NumberAnchor;
+using floating_damage::NumberMode;
 using floating_damage::ShownSources;
 
 namespace
@@ -60,6 +61,7 @@ namespace
     {
         CHECK(config.enabled);
         CHECK(config.sources == ShownSources::Allies);
+        CHECK(config.mode == NumberMode::Individual);
         CHECK(config.damageOverTime);
         CHECK_FALSE(config.blockedDamage);
         CHECK(config.lineOfSight);
@@ -100,6 +102,8 @@ namespace
         CHECK(fEqual(config.critSizeBoost, 1.15f));
         CHECK(fEqual(config.maxSize, 2.2f));
         CHECK(fEqual(config.scopeScale, 1.7f));
+        CHECK(fEqual(config.accumulatedMoveCm, 180.0f));
+        CHECK(fEqual(config.accumulatedMoveTime, 0.2f));
     }
 }
 
@@ -119,6 +123,7 @@ TEST_CASE("Config: the shipped config has every key of the spec's table, under i
     const auto keys = std::to_array<std::pair<std::string_view, std::string_view>>({
         { "General", "bEnabled" },
         { "General", "sSources" },
+        { "General", "sMode" },
         { "General", "bDamageOverTime" },
         { "General", "bBlockedDamage" },
         { "General", "bLineOfSight" },
@@ -156,6 +161,8 @@ TEST_CASE("Config: the shipped config has every key of the spec's table, under i
         { "Advanced", "fCritSizeBoost" },
         { "Advanced", "fMaxSize" },
         { "Advanced", "fScopeScale" },
+        { "Advanced", "fAccumulatedMoveCm" },
+        { "Advanced", "fAccumulatedMoveTime" },
     });
     for (const auto& [section, key] : keys) {
         INFO(section << "." << key);
@@ -195,6 +202,8 @@ TEST_CASE("Config: the string choices are read into their enums")
     CHECK(loadedFrom("[General]\nsSources = \"everyone\"\n")->sources == ShownSources::Everyone);
     // read as the framework reads its words, in any case
     CHECK(loadedFrom("[General]\nsSources = \"Everyone\"\n")->sources == ShownSources::Everyone);
+    CHECK(loadedFrom("[General]\nsMode = \"accumulated\"\n")->mode == NumberMode::Accumulated);
+    CHECK(loadedFrom("[General]\nsMode = \"individual\"\n")->mode == NumberMode::Individual);
 }
 
 TEST_CASE("Config: an unknown word falls back to the choice's default")
@@ -202,6 +211,7 @@ TEST_CASE("Config: an unknown word falls back to the choice's default")
     const auto config = loadedFrom("[General]\nsSources = \"enemies\"\n[Look]\nsAnchor = \"feet\"\n");
     CHECK(config->sources == ShownSources::Allies);
     CHECK(config->anchor == NumberAnchor::Hit);
+    CHECK(loadedFrom("[General]\nsMode = \"total\"\n")->mode == NumberMode::Individual);
 
     // a value of another type is the default too
     CHECK(loadedFrom("[General]\nsSources = 2\n")->sources == ShownSources::Allies);
