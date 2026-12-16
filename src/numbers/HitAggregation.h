@@ -46,7 +46,7 @@ namespace floating_damage
         // how many Hits it merges
         int hits = 1;
         // the index, in the records given, of the Hit with the most damage
-        std::size_t record = 0;
+        std::size_t recordIndex = 0;
     };
 
     /**

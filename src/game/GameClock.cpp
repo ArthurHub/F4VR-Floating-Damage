@@ -1,6 +1,6 @@
 #include "GameClock.h"
 
-// The game's clock on Fallout 4 VR 1.2.72, checked in the binary and the game (ticket 10):
+// The game's clock on Fallout 4 VR 1.2.72, checked in the binary and the game:
 // - RE::BSTimer (ID 1256126, VR 0x145BBC040, in every installed VR address library) has the flat layout: the ~550
 //   rip-relative accesses to it hit the same fields in the same proportions as flat 1.10.163's. Its `delta` follows
 //   slowed time (sgtm 0.5 halves it, against `realTimeDelta`) but keeps running while the pause menu is open.

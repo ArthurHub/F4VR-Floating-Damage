@@ -33,6 +33,17 @@ namespace floating_damage
         }
     }
 
+    TickCounts& TickCounts::operator+=(const TickCounts& other)
+    {
+        records += other.records;
+        shown += other.shown;
+        belowOne += other.belowOne;
+        disabled += other.disabled;
+        sources += other.sources;
+        deadBefore += other.deadBefore;
+        return *this;
+    }
+
     /**
      * One frame of the streams: ages the open streams by the frame's game time (seconds), which shows the numbers they owe
      * and ends the idle ones, then gathers the frame's Tick records into them. A record that is not a Tick is skipped.
@@ -63,12 +74,7 @@ namespace floating_damage
             }
         }
         if (counts) {
-            counts->records += local.records;
-            counts->shown += local.shown;
-            counts->belowOne += local.belowOne;
-            counts->disabled += local.disabled;
-            counts->sources += local.sources;
-            counts->deadBefore += local.deadBefore;
+            *counts += local;
         }
         return numbers;
     }
@@ -89,7 +95,7 @@ namespace floating_damage
     }
 
     /**
-     * Ages each stream. One idle for fIdle ends with the rest of what it gathered; else one whose interval is up shows its
+     * Ages each stream. One idle for fDotIdle ends with the rest of what it gathered; else one whose interval is up shows its
      * whole points and carries the fraction, or shows nothing below 1 and keeps gathering.
      */
     void TickStreams::advance(const float delta, const TickSettings& settings, std::vector<TickNumber>& out, TickCounts& counts)

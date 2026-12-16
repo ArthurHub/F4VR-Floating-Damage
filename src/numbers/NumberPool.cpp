@@ -15,21 +15,21 @@ namespace floating_damage
         {
             return degrees * std::numbers::pi_v<float> / 180.0f;
         }
+    }
 
-        /**
-         * The right and up axes of the plane facing the viewer at a point, as a billboard there lies. Looking straight up
-         * or down leaves no horizontal right, so the world's X axis stands in.
-         */
-        void viewBasis(const Vec3& at, const Vec3& viewer, Vec3& right, Vec3& up)
-        {
-            auto forward = (at - viewer).normalized();
-            if (forward.length() < TINY_LENGTH) {
-                forward = { 0.0f, 1.0f, 0.0f };
-            }
-            right = forward.cross({ 0.0f, 0.0f, 1.0f });
-            right = right.length() < TINY_LENGTH ? Vec3{ 1.0f, 0.0f, 0.0f } : right.normalized();
-            up = right.cross(forward);
+    /**
+     * The right and up axes of the plane facing the viewer at a point, as a billboard there lies (right horizontal, up
+     * toward the world's up). Looking straight up or down leaves no horizontal right, so the world's X axis stands in.
+     */
+    void viewBasis(const Vec3& at, const Vec3& viewer, Vec3& right, Vec3& up)
+    {
+        auto forward = (at - viewer).normalized();
+        if (forward.length() < TINY_LENGTH) {
+            forward = { 0.0f, 1.0f, 0.0f };
         }
+        right = forward.cross({ 0.0f, 0.0f, 1.0f });
+        right = right.length() < TINY_LENGTH ? Vec3{ 1.0f, 0.0f, 0.0f } : right.normalized();
+        up = right.cross(forward);
     }
 
     float Vec3::length() const

@@ -1,56 +1,54 @@
 #include "Config.h"
 
-namespace
+namespace floating_damage
 {
-    using namespace floating_damage;
+    namespace
+    {
+        const char* SECTION_LOOK = "Look";
+        const char* SECTION_COLORS = "Colors";
+        const char* SECTION_ADVANCED = "Advanced";
 
-    const char* SECTION_LOOK = "Look";
-    const char* SECTION_COLORS = "Colors";
-    const char* SECTION_ADVANCED = "Advanced";
-
-    /**
+        /**
      * sSources' word as its enum, read as the framework reads its words (any case, no spaces); an unknown word is the default.
      */
-    ShownSources toShownSources(const std::string_view word)
-    {
-        const auto token = common::normalizeConfigToken(word);
-        if (token == "player") {
-            return ShownSources::Player;
+        ShownSources toShownSources(const std::string_view word)
+        {
+            const auto token = common::normalizeConfigToken(word);
+            if (token == "player") {
+                return ShownSources::Player;
+            }
+            if (token == "everyone") {
+                return ShownSources::Everyone;
+            }
+            return ShownSources::Allies;
         }
-        if (token == "everyone") {
-            return ShownSources::Everyone;
-        }
-        return ShownSources::Allies;
-    }
 
-    /**
+        /**
      * sAnchor's word as its enum, as toShownSources reads it; an unknown word is the default, the impact.
      */
-    NumberAnchor toNumberAnchor(const std::string_view word)
-    {
-        return common::normalizeConfigToken(word) == "head" ? NumberAnchor::Head : NumberAnchor::Hit;
-    }
+        NumberAnchor toNumberAnchor(const std::string_view word)
+        {
+            return common::normalizeConfigToken(word) == "head" ? NumberAnchor::Head : NumberAnchor::Hit;
+        }
 
-    /**
+        /**
      * A float key, kept to the range of its Mods Config slider, so a hand-edited file can't reach a value the math
      * downstream is not made for (a lifetime or a Tick interval of 0).
      */
-    float readFloat(const toml::table& config, const char* section, const char* key, const float defaultValue, const float min, const float max)
-    {
-        return std::clamp(config[section][key].value_or(defaultValue), min, max);
-    }
+        float readFloat(const toml::table& config, const char* section, const char* key, const float defaultValue, const float min, const float max)
+        {
+            return std::clamp(config[section][key].value_or(defaultValue), min, max);
+        }
 
-    /**
+        /**
      * An int key, kept to the range of its Mods Config slider, as readFloat.
      */
-    int readInt(const toml::table& config, const char* section, const char* key, const int defaultValue, const int min, const int max)
-    {
-        return std::clamp(config[section][key].value_or(defaultValue), min, max);
+        int readInt(const toml::table& config, const char* section, const char* key, const int defaultValue, const int min, const int max)
+        {
+            return std::clamp(config[section][key].value_or(defaultValue), min, max);
+        }
     }
-}
 
-namespace floating_damage
-{
     /**
      * Reads every option of the shipped file's [General], [Look], [Colors] and [Advanced] sections, each with its default
      * for a key that is missing or of another type. Runs on the thread of the load, so it only reads values.

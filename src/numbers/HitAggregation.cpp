@@ -15,6 +15,10 @@ namespace floating_damage
             std::vector<std::size_t> records;
         };
 
+        /**
+         * Whether two Hits are pellets of one blast, merged with bMergePellets: the same Source on the same Target in the
+         * same frame.
+         */
         bool sameBlast(const DamageRecord& a, const DamageRecord& b)
         {
             return a.frame == b.frame && a.target == b.target && a.source == b.source && a.sourceClass == b.sourceClass;
@@ -79,7 +83,7 @@ namespace floating_damage
                 }
             }
             const auto& big = records[biggest];
-            number.record = biggest;
+            number.recordIndex = biggest;
             number.limb = big.limb;
             number.hasImpact = big.hasImpact;
             number.impact = big.impact;

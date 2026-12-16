@@ -57,7 +57,7 @@ Patch `Actor::HandleHealthDamage(Actor* attacker, float damage)` at **VR Actor v
 - A Tick is one call a frame per effect, at fractions of a point (bleed is about 0.022 a frame). A Molotov's fire is two effects, so two calls a frame.
 - Health before the call is Health after plus `|damage|`.
 
-**Dropping a Hit's own call.** Each Hit also makes one call, with amount = −`healthDamage` exactly, on the same worker thread and in the same frame, just after its event. The sink keeps a small thread-local list of the Hits it saw this frame (Target, `healthDamage`). A call whose Target and amount match an entry (`common::fEqual`) belongs to that Hit: it is dropped and the entry removed. Entries from an earlier frame are cleared. Any other call is a Tick. (Ticket 04 settled a one-entry record cleared by the next call. A list also covers a shotgun blast whose pellet events might all come before their calls. See [Spec checks](#spec-checks).)
+**Dropping a Hit's own call.** Each Hit also makes one call, with amount = −`healthDamage` exactly, on the same worker thread and in the same frame, just after its event. The sink keeps a small thread-local list of the Hits it saw this frame (Target, `healthDamage`). A call whose Target and amount match an entry (`common::fEqual`) belongs to that Hit: it is dropped and the entry removed. Entries from before the previous frame are cleared: one frame of slack covers a drain that advances the frame number between a Hit's event and its call, at the cost of a real Tick of exactly a Hit's amount on its Target within that frame being taken for the Hit's call. A full list (32 entries) forgets its oldest. Any other call is a Tick. If another mod already patched the vtable slot, the patch calls through to it. (Ticket 04 settled a one-entry record cleared by the next call. A list also covers a shotgun blast whose pellet events might all come before their calls. See [Spec checks](#spec-checks).)
 
 ### Source class ([08](issues/08-ally-sources.md), [01](issues/01-v1-behavior-and-options.md))
 
@@ -106,7 +106,7 @@ Ticks gather into a **stream** keyed by Target and Source.
 
 - A stream shows a Damage Number every `fDotInterval` (1.0 s) of game time, the first 1 s after its first Tick. Each shows the whole points gathered, rounded down; the fraction carries over. An interval that gathers less than 1 shows nothing and keeps gathering.
 - A stream ends after `fDotIdle` (0.25 s) of game time with no Tick. What it gathered since its last number is rounded to the nearest whole number and shown if that is at least 1, else dropped. A burn shorter than one interval shows its total this way.
-- When a Tick kills the Target (health after ≤ 0), the stream shows what it gathered at once, at least 1.
+- When a Tick kills the Target (health after ≤ 0), the stream shows what it gathered at once, at least 1, and the Target's other streams end with their rest at once (as an idle stream does), so nothing of its shows after the kill.
 - A stream whose Target unloads is dropped silently. A save load or a new game clears every stream.
 
 ### The value ([01](issues/01-v1-behavior-and-options.md))
@@ -127,8 +127,8 @@ Checked once, when a number spawns; a number that fails spawns nothing, and a st
 - **A Hit:** at `impactData.location` (the anchor `hit`). An explosion's location is (0,0,0), so it falls back to the Target's torso.
 - **With `sAnchor` = `head`:** above the Target's head, for every Hit.
 - **A stream's numbers:** at the torso fallback, or above the head with the anchor, taken fresh for each number ([07](issues/07-dot-tick-grouping.md)).
-- **The torso:** the skeleton's `COM` bone, else the center of the Target's 3D world bound ([12](issues/12-ticks-become-damage-numbers.md)).
-- **Above the head** (a spec check answered in [14](issues/14-head-anchor.md)): 20 units (times the bone's scale) straight up from the head bone, `Head` (humans, creatures) else `HeadNod` (Protectron, Sentry Bot). A Target with neither (Mister Handy, Eyebot, a robot built without a head) takes 20 units over its highest bone under `COM`, above the `COM`. The top of the world bound is the last resort, for a Target with no `COM`: a burning actor's fire particles swell the bound, and skinned meshes' bounds stay at their bind pose.
+- **The torso:** the skeleton's `COM` bone, else the center of the Target's 3D world bound ([12](issues/12-ticks-become-damage-numbers.md)), else, with no 3D, 60 units above its position.
+- **Above the head** (a spec check answered in [14](issues/14-head-anchor.md)): 20 units (times the bone's scale) straight up from the head bone, `Head` (humans, creatures) else `HeadNod` (Protectron, Sentry Bot). A Target with neither (Mister Handy, Eyebot, a robot built without a head) takes 20 units over its highest bone under `COM`, above the `COM`. The top of the world bound is the last resort, for a Target with no `COM` (with no 3D, 140 units above its position): a burning actor's fire particles swell the bound, and skinned meshes' bounds stay at their bind pose.
 - **Lift:** each spawn point moves `fLiftCm` (11 cm, 8 game units) toward the HMD, so a number at the hit does not clip into the Target.
 
 ### Motion
@@ -252,6 +252,7 @@ Every value is a live player option or a constant in code. Everything applies li
 | | `fSizeGrowth` | `0.15` | 0–1 | Per tenfold damage |
 | | `fCritSizeBoost` | `1.15` | 1–2 | |
 | | `fMaxSize` | `2.2` | 1–5 | Before `fTextScale` |
+| | `fScopeScale` | `1.7` | 1–3 | A scoped number's size in the eye over an unscoped one's |
 
 The shipped file keeps the framework's `[Debug]` section as it is, with `bDebugDrawEnabled` off.
 

@@ -73,6 +73,8 @@ namespace floating_damage
         int disabled = 0;
         int sources = 0;
         int deadBefore = 0;
+
+        TickCounts& operator+=(const TickCounts& other);
     };
 
     /**

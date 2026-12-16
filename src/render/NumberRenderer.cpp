@@ -53,17 +53,14 @@ namespace floating_damage
         }
 
         /**
-         * The plane facing the viewer at a point, with the basis the framework's billboard takes there (right horizontal, up
-         * toward the world's up).
+         * The plane facing the viewer at a point, with the basis the framework's billboard takes there, and its distance.
          */
         ViewPlane viewPlane(const RE::NiPoint3& at, const RE::NiPoint3& viewer)
         {
-            auto forward = at - viewer;
-            const float distance = forward.Length();
-            forward.Unitize();
-            auto right = forward.Cross(RE::NiPoint3{ 0.0f, 0.0f, 1.0f });
-            right.Unitize();
-            return { .right = right, .up = right.Cross(forward), .distance = distance };
+            Vec3 right;
+            Vec3 up;
+            viewBasis(toVec3(at), toVec3(viewer), right, up);
+            return { .right = toNiPoint3(right), .up = toNiPoint3(up), .distance = (at - viewer).Length() };
         }
 
         /**
@@ -85,31 +82,37 @@ namespace floating_damage
         }
 
         /**
-         * One number's text with its drop shadow drawn first: oriented text in its view plane, centered on its point as the
-         * framework's billboard centers it, at the capital height its size gives at its distance. Not the billboard, whose
-         * size floor of 1 would stop the number shrinking below an fTextScale of about 0.5.
+         * Oriented text in a view plane with its drop shadow drawn first, offset down-right by a share of its capital
+         * height. The anchor is the top of the capitals, at the align's edge or center.
+         */
+        void addShadowedText(render::PrimitiveDraw& frame, const std::string& text, const RE::NiPoint3& anchor, const ViewPlane& plane, const float capital,
+            const render::Color& color, const render::TextAlign align)
+        {
+            const float shadowOffset = capital * SHADOW_OFFSET;
+            frame.addOrientedText(text, anchor + plane.right * shadowOffset - plane.up * shadowOffset, plane.right, plane.up, capital, shadowOf(color), align);
+            frame.addOrientedText(text, anchor, plane.right, plane.up, capital, color, align);
+        }
+
+        /**
+         * One number's text: oriented text in its view plane, centered on its point as the framework's billboard centers
+         * it, at the capital height its size gives at its distance. Not the billboard, whose size floor of 1 would stop the
+         * number shrinking below an fTextScale of about 0.5.
          */
         void addNumber(render::PrimitiveDraw& frame, const std::string& text, const RE::NiPoint3& at, const ViewPlane& plane, const render::Color& color, const float size)
         {
             const float capital = capitalHeight(plane.distance, size);
-            // the oriented run's anchor is the top of its capitals: half a capital up centers it vertically
-            const auto anchor = at + plane.up * (capital * 0.5f);
-            const float shadowOffset = capital * SHADOW_OFFSET;
-            frame.addOrientedText(text, anchor + plane.right * shadowOffset - plane.up * shadowOffset, plane.right, plane.up, capital, shadowOf(color), render::TextAlign::Center);
-            frame.addOrientedText(text, anchor, plane.right, plane.up, capital, color, render::TextAlign::Center);
+            // half a capital up centers the run vertically on its point
+            addShadowedText(frame, text, at + plane.up * (capital * 0.5f), plane, capital, color, render::TextAlign::Center);
         }
 
         /**
          * A Tag or Blocked Damage beside its number: oriented text in the number's view plane, at the world size its layout
-         * gives, with a shadow of its own.
+         * gives.
          */
         void addLabel(render::PrimitiveDraw& frame, const std::string& text, const RE::NiPoint3& numberAt, const ViewPlane& plane, const LabelLayout& layout,
             const render::TextAlign align, const render::Color& color)
         {
-            const auto anchor = numberAt + plane.right * layout.right + plane.up * layout.up;
-            const float shadowOffset = layout.capitalHeight * SHADOW_OFFSET;
-            frame.addOrientedText(text, anchor + plane.right * shadowOffset - plane.up * shadowOffset, plane.right, plane.up, layout.capitalHeight, shadowOf(color), align);
-            frame.addOrientedText(text, anchor, plane.right, plane.up, layout.capitalHeight, color, align);
+            addShadowedText(frame, text, numberAt + plane.right * layout.right + plane.up * layout.up, plane, layout.capitalHeight, color, align);
         }
     }
 
@@ -156,12 +159,11 @@ namespace floating_damage
     }
 
     /**
-     * Fills a frame with every visible number at its position, size and alpha now, its Tag under it and its Blocked Damage
-     * beside it as the config shows them, and publishes it to the layer bHideBehindWorld picks. A layer switched away from
-     * is emptied, and an empty frame is published once, not each frame.
-     * Through a scope (a scope view given), each number is drawn on the lens where the zoomed image shows its point, in
-     * the lens plane at its unscoped size in the eye times fScopeScale, and one the lens doesn't show is hidden: the rest of the view is black. Those
-     * go to the scoped layer, over the lens and with no depth test, as no depth of the zoomed image can hide them.
+     * Fills a frame with every visible number at its position, size and alpha now, with its Tag and Blocked Damage as the
+     * config shows them, and publishes it to the layer bHideBehindWorld picks; a layer switched away from is emptied once.
+     * Through a scope, each number goes on the lens where the zoomed image shows its point, in the lens plane at its
+     * unscoped size in the eye times fScopeScale, one off the lens hidden, all in the scoped layer: over the lens, with no
+     * depth test, as no depth of the zoomed image can hide them.
      */
     void NumberRenderer::draw(const NumberPool& pool, const PoolSettings& settings, const std::optional<ScopeView>& scope)
     {

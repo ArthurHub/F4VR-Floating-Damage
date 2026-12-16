@@ -9,6 +9,18 @@ namespace floating_damage
 {
     namespace
     {
+        // the body part types that have a side, as BGSBodyPartData::PartType numbers them
+        constexpr int LEFT_ARM_1 = 6;
+        constexpr int LEFT_ARM_2 = 7;
+        constexpr int RIGHT_ARM_1 = 8;
+        constexpr int RIGHT_ARM_2 = 9;
+        constexpr int LEFT_LEG_1 = 10;
+        constexpr int LEFT_LEG_3 = 12;
+        constexpr int RIGHT_LEG_1 = 13;
+        constexpr int RIGHT_LEG_3 = 15;
+        constexpr int LEFT_FOOT = 23;
+        constexpr int RIGHT_FOOT = 24;
+
         /**
          * The byte length of the UTF-8 sequence starting at a position: 1 for ASCII and for a byte that starts no valid
          * sequence, so text in another encoding passes through byte by byte.
@@ -51,6 +63,9 @@ namespace floating_damage
             return codepoint;
         }
 
+        /**
+         * Appends a code point to text as its UTF-8 sequence of 1 to 4 bytes.
+         */
         void encode(const char32_t codepoint, std::string& out)
         {
             if (codepoint < 0x80) {
@@ -104,6 +119,9 @@ namespace floating_damage
             return c;
         }
 
+        /**
+         * Text's words: the runs between spaces, empty ones (two spaces in a row) left out.
+         */
         std::vector<std::string_view> words(const std::string_view text)
         {
             std::vector<std::string_view> out;
@@ -118,6 +136,9 @@ namespace floating_damage
             return out;
         }
 
+        /**
+         * Text's characters, each its UTF-8 sequence as sequenceLength cuts it.
+         */
         std::vector<std::string_view> characters(const std::string_view text)
         {
             std::vector<std::string_view> out;
@@ -147,28 +168,22 @@ namespace floating_damage
      */
     int sidePartner(const int limb)
     {
-        switch (limb) {
-        case 6:
-        case 7:
-            return limb + 2;
-        case 8:
-        case 9:
-            return limb - 2;
-        case 10:
-        case 11:
-        case 12:
-            return limb + 3;
-        case 13:
-        case 14:
-        case 15:
-            return limb - 3;
-        case 23:
-            return 24;
-        case 24:
-            return 23;
-        default:
-            return NO_LIMB;
+        if (limb >= LEFT_ARM_1 && limb <= LEFT_ARM_2) {
+            return limb + (RIGHT_ARM_1 - LEFT_ARM_1);
         }
+        if (limb >= RIGHT_ARM_1 && limb <= RIGHT_ARM_2) {
+            return limb - (RIGHT_ARM_1 - LEFT_ARM_1);
+        }
+        if (limb >= LEFT_LEG_1 && limb <= LEFT_LEG_3) {
+            return limb + (RIGHT_LEG_1 - LEFT_LEG_1);
+        }
+        if (limb >= RIGHT_LEG_1 && limb <= RIGHT_LEG_3) {
+            return limb - (RIGHT_LEG_1 - LEFT_LEG_1);
+        }
+        if (limb == LEFT_FOOT) {
+            return RIGHT_FOOT;
+        }
+        return limb == RIGHT_FOOT ? LEFT_FOOT : NO_LIMB;
     }
 
     /**
@@ -178,22 +193,17 @@ namespace floating_damage
      */
     int footLeg(const int limb)
     {
-        switch (limb) {
-        case 23:
-            return 10;
-        case 24:
-            return 13;
-        default:
-            return NO_LIMB;
+        if (limb == LEFT_FOOT) {
+            return LEFT_LEG_1;
         }
+        return limb == RIGHT_FOOT ? RIGHT_LEG_1 : NO_LIMB;
     }
 
     /**
-     * A part's name without its side, in any language: what it shares with its partner's name on the other side is kept,
-     * the words that differ (the side) dropped, wherever they stand ("LEFT ARM" / "RIGHT ARM" -> "ARM", "BRAS GAUCHE" ->
-     * "BRAS", "FRONT LEFT LEG" -> "FRONT LEG"). Spaced text is compared word by word, text with no spaces in CJK character
-     * by character (左腕 -> 腕); the name is kept whole when the two share nothing, when nothing differs, or when it is one
-     * word in a spaced script. Compare names in one case: upper-case both first.
+     * A part's name without its side, in any language: what it shares with its partner's name is kept, the words that
+     * differ (the side) dropped ("LEFT ARM" / "RIGHT ARM" -> "ARM", "BRAS GAUCHE" -> "BRAS", "FRONT LEFT LEG" -> "FRONT
+     * LEG"), word by word, or character by character in CJK with no spaces (左腕 -> 腕). Kept whole when the two share
+     * nothing, nothing differs, or it is one word in a spaced script. Upper-case both names first.
      */
     std::string sidelessName(const std::string_view name, const std::string_view partnerName)
     {

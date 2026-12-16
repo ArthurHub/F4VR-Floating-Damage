@@ -149,6 +149,7 @@ namespace floating_damage
         }
     };
 
+    void viewBasis(const Vec3& at, const Vec3& viewer, Vec3& right, Vec3& up);
     float numberSize(int value, bool crit, const PoolSettings& settings);
     float driftEasing(float age);
     float lifeAlpha(float age, float lifetime);

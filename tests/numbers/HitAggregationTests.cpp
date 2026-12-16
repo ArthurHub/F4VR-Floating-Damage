@@ -141,7 +141,7 @@ TEST_CASE("HitAggregation: a blast's pellets merge into one number")
     CHECK_FALSE(number.sneak);
     // the body part and impact of the biggest
     CHECK(number.limb == 1);
-    CHECK(number.record == 2);
+    CHECK(number.recordIndex == 2);
     CHECK_THAT(number.impact.x, WithinAbs(2.0, 1e-6));
 }
 

@@ -8,8 +8,7 @@ namespace floating_damage
 {
     namespace
     {
-        // game units in a meter
-        constexpr float UNITS_PER_METER = 70.0f;
+        constexpr float UNITS_PER_METER = look::UNITS_PER_CM * 100.0f;
         // a Target with no 3D bound: about the torso's height above its feet, and a little over a human's head
         constexpr float TORSO_HEIGHT = 60.0f;
         constexpr float HEAD_HEIGHT = 140.0f;
@@ -61,7 +60,7 @@ namespace floating_damage
     /**
      * The Target's torso: its skeleton's COM bone, else the center of its 3D world bound, else a torso's height above its
      * position while it has no 3D. The bone comes first because a burning actor's fire particles hang under its 3D root and
-     * swell the bound: a raider's bound center rose from 65 to 210 units above its feet while it burned.
+     * swell the bound: a burning raider's bound center sits 210 units above its feet, not 65.
      */
     SpawnPoint torsoPoint(const RE::Actor& target)
     {
@@ -77,10 +76,9 @@ namespace floating_damage
     }
 
     /**
-     * Above the Target's head: HEAD_CLEARANCE straight up from its head bone (Head, else HeadNod), at the bone's scale. A
-     * Target with neither (a Mister Handy, an Eyebot, a robot built without a head) takes the clearance above its highest
-     * bone under COM, as posed now, over its COM; one with no bones the top of its world bound; one with no 3D a head's
-     * height above its position. Bounds come last: a burning actor's fire particles swell the root's, and skinned meshes'
+     * Above the Target's head: HEAD_CLEARANCE up from its head bone (Head, else HeadNod), at the bone's scale; without one
+     * (a Mister Handy, an Eyebot) above its highest bone under COM, over its COM; with no bones the top of its world bound;
+     * with no 3D a head's height above its position. Bounds come last: fire particles swell the root's, and skinned meshes'
      * stay at their bind pose (an Eyebot's body mesh: radius 71, its center 33 units off the body).
      */
     SpawnPoint headPoint(const RE::Actor& target)

@@ -24,6 +24,9 @@ namespace floating_damage
         // live numbers listed one by one in the state, past which only the counts show
         constexpr std::size_t MAX_LISTED_NUMBERS = 100;
 
+        /**
+         * The config values the state shows, as the mod read them.
+         */
         struct ConfigState
         {
             bool enabled = false;
@@ -44,6 +47,9 @@ namespace floating_damage
             ColorSettings colors;
         };
 
+        /**
+         * One live number in the state's list: its serial, value, Target, age, alpha and whether it was evicted.
+         */
         struct NumberRow
         {
             std::uint32_t serial = 0;
@@ -54,6 +60,9 @@ namespace floating_damage
             bool evicted = false;
         };
 
+        /**
+         * One recently spawned number in the state: how it looked when it spawned and where it came from.
+         */
         struct RecentRow
         {
             std::uint32_t serial = 0;
@@ -160,7 +169,7 @@ namespace floating_damage
                 { "limb", origin->limb },
                 { "fatal", origin->fatal },
                 { "explosion", origin->explosion },
-                { "point", pointRuleName(origin->point) },
+                { "point", pointRuleName(origin->rule) },
                 { "bone", boneJson(origin->bone) } };
         }
 
@@ -184,6 +193,19 @@ namespace floating_damage
                 throw std::invalid_argument(std::format("no reference {:#x}", formID));
             }
             return *ref;
+        }
+
+        /**
+         * The actor a `ref` argument names, or an error when the reference is not an actor.
+         */
+        RE::Actor& actorArgument(const nlohmann::json& args)
+        {
+            auto& ref = refArgument(args);
+            const auto actor = ref.As<RE::Actor>();
+            if (!actor) {
+                throw std::invalid_argument(std::format("{:#x} is not an actor", ref.GetFormID()));
+            }
+            return *actor;
         }
 
         /**
@@ -471,11 +493,7 @@ namespace floating_damage
             }
             std::optional<RE::NiPoint3> refPoint;
             if (!devbench::argString(args, "ref").empty()) {
-                const auto actor = refArgument(args).As<RE::Actor>();
-                if (!actor) {
-                    throw std::invalid_argument("ref is not an actor");
-                }
-                refPoint = torsoPoint(*actor).at;
+                refPoint = torsoPoint(actorArgument(args)).at;
                 spread = 0.0f;
             }
 
@@ -539,11 +557,7 @@ namespace floating_damage
          */
         nlohmann::json describeAnchor(const nlohmann::json& args)
         {
-            auto& ref = refArgument(args);
-            const auto actor = ref.As<RE::Actor>();
-            if (!actor) {
-                throw std::invalid_argument(std::format("{:#x} is not an actor", ref.GetFormID()));
-            }
+            const auto actor = &actorArgument(args);
             const auto& position = actor->data.location;
             nlohmann::json bound = nullptr;
             if (const auto root = actor->Get3D()) {
@@ -562,11 +576,7 @@ namespace floating_damage
          */
         nlohmann::json describeBodyParts(const nlohmann::json& args)
         {
-            auto& ref = refArgument(args);
-            const auto actor = ref.As<RE::Actor>();
-            if (!actor) {
-                throw std::invalid_argument(std::format("{:#x} is not an actor", ref.GetFormID()));
-            }
+            const auto actor = &actorArgument(args);
             const auto race = actor->race;
             const auto data = race ? race->bodyPartData : nullptr;
             auto parts = nlohmann::json::array();

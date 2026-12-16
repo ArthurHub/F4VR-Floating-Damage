@@ -29,7 +29,7 @@ namespace floating_damage
         bool fatal = false;
         bool explosion = false;
         // the rule that placed its spawn point, and the bone for a bone's rule
-        PointRule point = PointRule::Impact;
+        PointRule rule = PointRule::Impact;
         std::string bone;
     };
 

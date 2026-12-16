@@ -1,3 +1,4 @@
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <vector>
@@ -34,6 +35,17 @@ namespace
             });
         }
     };
+
+    /**
+     * Checks the starts a trace cast from, each within float rounding of the one expected.
+     */
+    void checkStarts(const std::vector<float>& starts, const std::vector<float>& expected)
+    {
+        REQUIRE(starts.size() == expected.size());
+        for (std::size_t i = 0; i < starts.size(); ++i) {
+            CHECK(starts[i] == Catch::Approx(expected[i]));
+        }
+    }
 }
 
 TEST_CASE("an empty line is clear in one cast")
@@ -42,7 +54,7 @@ TEST_CASE("an empty line is clear in one cast")
     const auto result = world.trace();
     CHECK(result.clear);
     CHECK(result.casts == 1);
-    CHECK(world.starts == std::vector{ 0.0f });
+    checkStarts(world.starts, { 0.0f });
 }
 
 TEST_CASE("cover on the line hides its end")
@@ -50,7 +62,7 @@ TEST_CASE("cover on the line hides its end")
     FakeWorld world{ .hits = { { 400.0f, SightHit::Cover } } };
     const auto result = world.trace();
     CHECK_FALSE(result.clear);
-    CHECK(result.coverAt == 400.0f);
+    CHECK(result.coverAt == Catch::Approx(400.0f));
     CHECK(result.casts == 1);
 }
 
@@ -73,7 +85,7 @@ TEST_CASE("bodies and see-through layers are stepped over")
     const auto result = world.trace();
     CHECK(result.clear);
     CHECK(result.casts == 4);
-    CHECK(world.starts == std::vector{ 0.0f, 5.0f + SIGHT_STEP, 300.0f + SIGHT_STEP, 600.0f + SIGHT_STEP });
+    checkStarts(world.starts, { 0.0f, 5.0f + SIGHT_STEP, 300.0f + SIGHT_STEP, 600.0f + SIGHT_STEP });
 }
 
 TEST_CASE("cover behind a body still hides the end")
@@ -81,7 +93,7 @@ TEST_CASE("cover behind a body still hides the end")
     FakeWorld world{ .hits = { { 5.0f, SightHit::Body }, { 500.0f, SightHit::Cover } } };
     const auto result = world.trace();
     CHECK_FALSE(result.clear);
-    CHECK(result.coverAt == 500.0f);
+    CHECK(result.coverAt == Catch::Approx(500.0f));
     CHECK(result.casts == 2);
 }
 

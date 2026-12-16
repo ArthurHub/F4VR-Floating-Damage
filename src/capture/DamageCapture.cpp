@@ -14,7 +14,7 @@ namespace floating_damage
         constexpr float NO_IMPACT_SQUARED = 1e-4f;
 
         // Actor::HandleHealthDamage(Actor* attacker, float damage) in the VR Actor vtable (REL::ID 1455516, VR 0x142D7C688),
-        // and the game's function there (VR 0x140E52500), checked in Fallout4VR.exe and live in ticket 04. CommonLibF4
+        // and the game's function there (VR 0x140E52500), checked in Fallout4VR.exe and in the game. CommonLibF4
         // declares the virtual at the flat slot, 0x110, which on VR is a power-attack stub: never call it through Actor.
         constexpr std::size_t HANDLE_HEALTH_DAMAGE_SLOT = 0x112;
         constexpr std::uintptr_t HANDLE_HEALTH_DAMAGE_OFFSET = 0xE52500;
@@ -43,7 +43,7 @@ namespace floating_damage
 
         /**
          * The Target's Health actor value now: inside the sink its health before the Hit (the event fires before its damage
-         * lands, ticket 03); inside the patch its health after the call's damage (the game calls it after Health dropped).
+         * lands); inside the patch its health after the call's damage (the game calls it after Health dropped).
          */
         float healthOf(RE::Actor& actor)
         {
@@ -51,6 +51,9 @@ namespace floating_damage
             return values && values->health ? actor.GetActorValue(*values->health) : 0.0f;
         }
 
+        /**
+         * Removes this thread's pending Hit at an index, keeping the rest in the order they came.
+         */
         void removePendingHit(const std::size_t index)
         {
             std::copy(t_pendingHits.begin() + static_cast<std::ptrdiff_t>(index) + 1,

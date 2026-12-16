@@ -47,20 +47,17 @@ namespace floating_damage
     }
 
     /**
-     * The scope camera and the lens now, read on the game thread; none when either is missing or cannot map.
-     * - The camera is VRPlayerNodes' PrimaryWeaponScopeCamera, under PrimaryWeaponOffsetNode. It looks along its local
-     *   x, up its y, right its z (the Gamebryo camera's axes). VR's NiCamera points viewFrustum at its one view's frustum,
-     *   in tangents: a Hunting Rifle's Medium Scope reads +-0.1220 wide and +-0.1297 high (the eye texture's aspect), near
-     *   5, far 12000; a Long Recon Scope +-0.1383 by +-0.0778. The lens shows that frustum's square image, so x and y map
-     *   apart.
-     * - The lens is a shape of world_scope.nif under VRPlayerNodes' ScopeParent (on PrimaryUIAttachNode), about 12 units
-     *   in front of the HMD, facing the eye along ScopeParent's -y and showing the image's right along its x and its up
-     *   along its z. Most scopes show render_circle:0, a disc of radius 7.852 (its world bound radius) whose rim shows
-     *   0.9154 of the image's half extent; the Recon scopes hide it and show render_square:0, a square whose sides show
-     *   0.9653 of it. The image is the same size on both: 8.58 units from its center to its edge.
+     * The scope camera and the lens shown now, read on the game thread; none when either is missing or cannot map. The
+     * camera looks along its local x, up its y, right its z; VR's viewFrustum is in tangents, and the lens shows that
+     * frustum as a square image, so x and y map apart. The lens faces the eye along ScopeParent's -y and shows the image's
+     * right along its x and its up along its z.
      */
     std::optional<ScopeView> scopeView()
     {
+        // PrimaryWeaponScopeCamera, under PrimaryWeaponOffsetNode: a Hunting Rifle's Medium Scope reads +-0.1220 wide and
+        // +-0.1297 high (the eye texture's aspect), a Long Recon Scope +-0.1383 by +-0.0778. ScopeParent (on
+        // PrimaryUIAttachNode) holds world_scope.nif about 12 units in front of the HMD: most scopes show its disc, the
+        // Recon scopes hide the disc and show its square; the image is the same size on both, 8.58 units center to edge.
         const auto nodes = game::getVRPlayerNodes();
         const auto camera = nodes ? nodes->primaryWeaponScopeCamera : nullptr;
         const auto parent = nodes ? nodes->scopeParentNode : nullptr;

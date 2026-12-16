@@ -126,7 +126,7 @@ namespace floating_damage
         const auto hmd = hmdPosition();
         const bool scoped = isScoped();
         for (const auto& number : numbers) {
-            const auto& target = _targets[number.record];
+            const auto& target = _targets[number.recordIndex];
             const auto point = hitSpawnPoint(*target, number, g_config.anchor);
             const auto& at = point.at;
             if (!scoped && !withinDistance(at, hmd, g_config.maxDistance)) {
@@ -137,7 +137,7 @@ namespace floating_damage
                 ++_captureStats.outOfSight;
                 continue;
             }
-            const bool explosion = _records[number.record].explosion;
+            const bool explosion = _records[number.recordIndex].explosion;
             spawnNumber({ .value = number.value,
                             .position = toVec3(at),
                             .hmd = toVec3(hmd),
@@ -155,7 +155,7 @@ namespace floating_damage
                     .limb = number.limb,
                     .fatal = number.fatal,
                     .explosion = explosion,
-                    .point = point.rule,
+                    .rule = point.rule,
                     .bone = point.bone });
         }
     }
@@ -224,7 +224,7 @@ namespace floating_damage
                         .hits = number.ticks,
                         .amount = number.amount,
                         .fatal = number.fatal,
-                        .point = point.rule,
+                        .rule = point.rule,
                         .bone = point.bone });
             }
         }
