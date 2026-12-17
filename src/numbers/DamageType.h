@@ -8,7 +8,7 @@
 // A Hit's damage type and the color a Damage Number takes: the game's damage type forms told by editor ID, the type of
 // the largest damageTypes entry against the physical share, and the precedence: damage over time > crit > sneak > damage
 // type > cNormal.
-// Plain std, unit tested in tests/numbers/; the capture reads the forms in the sink, the renderer maps a pick to a color.
+// Plain std, unit tested in tests/numbers/; the capture reads the forms, the renderer maps a pick to a color.
 namespace floating_damage
 {
     /**

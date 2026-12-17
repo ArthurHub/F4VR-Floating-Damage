@@ -95,7 +95,7 @@ namespace floating_damage
             std::vector<NumberRow> numbers;
             std::vector<RecentRow> recent;
             CaptureStats capture;
-            PatchCounts patch;
+            LossCounts losses;
             std::vector<TickStream> streams;
             float frameDelta = 0.0f;
             double gameTime = 0.0;
@@ -247,7 +247,7 @@ namespace floating_damage
                 g_config.blockedDamage,
                 { .hitKind = g_config.colorHitKind, .byDamageType = g_config.colorByDamageType } };
             state.capture = mod.captureStats();
-            state.patch = patchCounts();
+            state.losses = lossCounts();
             state.streams = mod.tickStreams().streams();
 
             const auto& numbers = mod.pool().numbers();
@@ -422,11 +422,7 @@ namespace floating_damage
                                 { "outOfRange", capture.ticksOutOfRange },
                                 { "outOfSight", capture.ticksOutOfSight },
                                 { "unloaded", capture.streamsUnloaded } } } } },
-                { "patch",
-                    { { "ticks", state.patch.ticks },
-                        { "hitCalls", state.patch.hitCalls },
-                        { "looseHitCalls", state.patch.looseHitCalls },
-                        { "unmatchedHits", state.patch.unmatchedHits } } } };
+                { "losses", { { "ticks", state.losses.ticks }, { "ofHits", state.losses.ofHits } } } };
 
             return { { "numbers", { { "live", state.live }, { "evicting", state.evicting }, { "listed", state.numbers.size() }, { "perTarget", perTarget }, { "list", numbers } } },
                 { "recent", recent },
@@ -656,8 +652,9 @@ namespace floating_damage
     {
         // an agent picks the mod's tool by this line, so name the features someone would ask about
         devbench::setToolDescription(
-            "FloatingDamageVR: floating damage numbers over actors hit in VR - the capture of Hits (TESHitEvent sink, queue, Source class, sSources filter, "
-            "pellet merging) and of damage over time (HandleHealthDamage vtable patch, Ticks of fire, poison and bleed gathered into streams), spawn points (impact, torso, "
+            "FloatingDamageVR: floating damage numbers over actors hit in VR - the capture of Hits (the framework's hits, Source class, sSources filter, "
+            "pellet merging) and of damage over time (the framework's losses of health with no hit, Ticks of fire, poison and bleed gathered into streams), spawn points (impact, "
+            "torso, "
             "above the head: head bones per kind of actor), the line-of-sight and distance checks at spawn (raycast from the HMD), the number pool (live numbers per Target, "
             "limits, eviction, the running total per Target of sMode accumulated), their draw with Tags (CRIT, SNEAK, body part names from the race) and Blocked Damage, mapped "
             "onto the "
@@ -736,10 +733,8 @@ namespace floating_damage
             "tick (for a tick, "
             "hits is the Ticks gathered); streams: the open Tick streams (target, source, sourceClass, "
             "gathered since the last number, ticks in it, untilNext and idle in game seconds, total, shown); capture.ticks: Tick records, numbers shown, "
-            "dropped by reason; capture.patch: HandleHealthDamage calls queued as Ticks, calls dropped as a Hit's own (hitCalls; looseHitCalls: of them, those "
-            "matched by Target alone, their amount not the Hit's: a kill's overkill past the -30 a dead actor's health stops at, a Hit on a "
-            "corpse), and Hits whose call never "
-            "came (unmatchedHits, should stay 0); clock: frameDelta and gameTime (game seconds the numbers aged, 0 a frame while paused), paused, scoped (the game's ScopeMenu is "
+            "dropped by reason; capture.losses: losses of health taken as Ticks, and a Hit's own, left out (ofHits: as many as the Hits that did damage); clock: frameDelta and "
+            "gameTime (game seconds the numbers aged, 0 a frame while paused), paused, scoped (the game's ScopeMenu is "
             "open); render: layer (onTop or "
             "occluded, by bHideBehindWorld; scoped while scoped: drawn at Submit, over the lens), drawn "
             "last frame, lens: null unless the numbers were mapped onto the scope's lens last frame, else the lens's shape (disc, or square for a Recon scope), center and radius "

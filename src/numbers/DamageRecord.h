@@ -19,7 +19,7 @@ namespace floating_damage
     };
 
     /**
-     * Who dealt a Hit or a Tick, decided at capture while the Source is live: the player, a teammate of the player, any other
+     * Who dealt a Hit or a Tick, decided at capture: the player, a teammate of the player, any other
      * actor (a workshop turret included), or no actor at all.
      */
     enum class SourceClass : std::uint8_t
@@ -59,9 +59,8 @@ namespace floating_damage
     constexpr int NO_LIMB = -1;
 
     /**
-     * One Hit or Tick as the capture read it on the game's worker thread: plain values only. The Target's handle is kept
-     * as its native value, turned back into a handle on the game thread, which drops a record whose Target no longer
-     * resolves.
+     * One Hit or Tick as the capture took it from the framework: plain values only. The Target's handle is kept as its
+     * native value, and a record whose Target no longer resolves is dropped.
      */
     struct DamageRecord
     {
@@ -72,8 +71,7 @@ namespace floating_damage
         // the Source's form ID, 0 for none
         std::uint32_t source = 0;
         SourceClass sourceClass = SourceClass::None;
-        // the health it removed (a Hit's healthDamage, the player's scaled by the difficulty; a Tick's HandleHealthDamage
-        // amount made positive), overkill included
+        // the health it removed, the difficulty in it: a Hit's overkill is included, a Tick's is not
         float amount = 0.0f;
         // what armor, resistances and a block took, the player's scaled by the difficulty as amount is
         float blocked = 0.0f;
@@ -89,7 +87,7 @@ namespace floating_damage
         int limb = NO_LIMB;
         // the Target's health before this record's damage
         float healthBefore = 0.0f;
-        // a Hit's damage type, picked in the sink; a Tick has none known and keeps physical, which its number never shows
+        // a Hit's damage type, picked at capture; a Tick has none known and keeps physical, which its number never shows
         DamageType damageType = DamageType::Physical;
     };
 }

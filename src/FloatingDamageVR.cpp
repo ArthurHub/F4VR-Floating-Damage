@@ -85,14 +85,14 @@ namespace floating_damage
     }
 
     /**
-     * Takes the records the capture queued since the last frame, every frame. While no player is loaded they are dropped,
+     * Takes the records the capture made of the damage since the last frame, every frame. While no player is loaded they are dropped,
      * so the queue does not grow through a load; else those whose Target still resolves are kept, beside it, for this
      * frame's numbers.
      */
     void FloatingDamageVR::drainCapture(const bool playerLoaded)
     {
         F4CF_PERF_SCOPE("drainCapture");
-        DamageQueue::get().drain(_drained);
+        takeRecords(_drained);
         _records.clear();
         _targets.clear();
 
@@ -324,21 +324,21 @@ namespace floating_damage
     }
 
     /**
-     * F4SE load, before the game's data loads: patches Actor::HandleHealthDamage for Ticks, and sets up the mod's devbench
-     * tool.
+     * F4SE load, before the game's data loads: sets up the mod's devbench tool.
      */
     void FloatingDamageVR::onModLoaded(const F4SE::LoadInterface*)
     {
-        installTickPatch();
         installDevBench();
     }
 
     /**
-     * Once, when the game finishes loading: registers the Hit sink, which lives for the whole run.
+     * Once, when the game finishes loading: starts the capture of Hits and Ticks, which lives for the whole run.
      */
     void FloatingDamageVR::onGameLoaded()
     {
-        registerHitSink();
+        if (!startCapture()) {
+            logger::error("The game's hits can't be watched: no Damage Numbers will show");
+        }
     }
 
     /**
@@ -351,7 +351,7 @@ namespace floating_damage
         _recent.clear();
         _ticks.clear();
         _captureStats = {};
-        resetPatchCounts();
+        resetLossCounts();
     }
 
     /**
