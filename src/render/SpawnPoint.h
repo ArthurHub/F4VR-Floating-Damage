@@ -6,14 +6,14 @@
 namespace floating_damage
 {
     /**
-     * Which rule placed a spawn point, for the devbench state: the impact; the torso's COM bone or its world bound's center;
+     * Which rule placed a spawn point, for the devbench state: the impact; the torso's COM bone, or the game's own torso point;
      * a head bone, the skeleton's highest bone or the top of the world bound; or the Target's position while it has no 3D.
      */
     enum class PointRule : std::uint8_t
     {
         Impact,
         ComBone,
-        BoundCenter,
+        GameTorso,
         HeadBone,
         TopBone,
         BoundTop,

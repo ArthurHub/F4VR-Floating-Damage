@@ -60,9 +60,10 @@ namespace floating_damage
     }
 
     /**
-     * The Target's torso: its skeleton's COM bone, else the center of its 3D world bound, else a torso's height above its
-     * position while it has no 3D. The bone comes first because a burning actor's fire particles hang under its 3D root and
-     * swell the bound: a burning raider's bound center sits 210 units above its feet, not 65.
+     * The Target's torso: its skeleton's COM bone, else where the game has its torso (the bone its race names, else half its
+     * height), as for a dog, a Mole Rat or a Mirelurk, else a torso's height above its position while it has no 3D. Never
+     * its world bound: a burning actor's fire particles hang under its 3D root and swell that, so a burning raider's center
+     * sits 210 units above its feet, not 65.
      */
     SpawnPoint torsoPoint(const RE::Actor& target)
     {
@@ -70,9 +71,7 @@ namespace floating_damage
             if (const auto com = comBone(*root)) {
                 return { com->world.translate, PointRule::ComBone, "COM" };
             }
-            if (root->worldBound.fRadius > 0.0f) {
-                return { root->worldBound.center, PointRule::BoundCenter };
-            }
+            return { target.CalculateLOSLocation(RE::ACTOR_LOS_LOCATION::kTorso), PointRule::GameTorso };
         }
         return { target.data.location + RE::NiPoint3{ 0.0f, 0.0f, TORSO_HEIGHT }, PointRule::Position };
     }
@@ -160,8 +159,8 @@ namespace floating_damage
             return "impact";
         case PointRule::ComBone:
             return "comBone";
-        case PointRule::BoundCenter:
-            return "boundCenter";
+        case PointRule::GameTorso:
+            return "gameTorso";
         case PointRule::HeadBone:
             return "headBone";
         case PointRule::TopBone:

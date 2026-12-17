@@ -697,9 +697,10 @@ namespace floating_damage
             .handler = testSight });
 
         devbench::addAction({ .name = "anchor",
-            .description = "anchor: an actor's spawn points now, each its point (at), rule (comBone, boundCenter, headBone, topBone: the highest bone under COM, "
-                           "boundTop, position: no 3D) and bone: torso (Tick numbers and explosions with sAnchor hit) and head (every number with sAnchor head); with its 3D "
-                           "root's world bound and scale, and its position",
+            .description =
+                "anchor: an actor's spawn points now, each its point (at), rule (comBone, gameTorso: where the game has its torso, headBone, topBone: the highest bone under COM, "
+                "boundTop, position: no 3D) and bone: torso (Tick numbers and explosions with sAnchor hit) and head (every number with sAnchor head); with its 3D "
+                "root's world bound and scale, and its position",
             .arguments = { { "ref", devbench::argument("string", "sight, anchor: the reference's form ID in hex") } },
             .handler = describeAnchor });
 
