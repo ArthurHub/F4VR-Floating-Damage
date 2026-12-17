@@ -1,22 +1,6 @@
 {
-  "name": "f4vr-my-mod",
+  "name": "floating-damage-vr",
   "version": "1",
-  "dependencies": [
-    "args",
-    "rapidcsv",
-    "rsm-mmio",
-    "spdlog",
-    "xbyak",
-    "nlohmann-json",
-    "simpleini",
-    "tomlplusplus",
-    "thomasmonkman-filewatch",
-    "cpptrace",
-    "catch2",
-    {
-      "name": "imgui",
-      "features": ["dx11-binding", "win32-binding"]
-    }
-  ],
+  "dependencies": ["args", "rapidcsv", "rsm-mmio", "spdlog", "xbyak", "nlohmann-json", "simpleini", "tomlplusplus", "thomasmonkman-filewatch", "cpptrace", "catch2"],
   "builtin-baseline": "5cd4931b18d49c77074703cf293a7837ac7506fa"
 }

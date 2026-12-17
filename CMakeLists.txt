@@ -61,6 +61,9 @@ add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
 set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
 set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_DEBUG OFF)
 
+# The framework's Dear ImGui UI layer is left out: the mod draws its numbers with the framework's text renderer
+set(F4CF_WITH_IMGUI_UI OFF)
+
 # >>> Bring in the framework (it brings CommonLibF4 transitively)
 add_subdirectory(${F4VR_COMMON_FRAMEWORK_PATH_SELECTED} "FO4-CommonFramework" EXCLUDE_FROM_ALL)
 # >>> IMPORTANT:
