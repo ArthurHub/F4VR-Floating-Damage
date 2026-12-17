@@ -2,28 +2,10 @@
 
 #include "numbers/DamageType.h"
 
-// A Hit's damage type and a number's color: src/numbers/DamageType.cpp. The editor IDs are the game's, as devbench
-// `damagetypes` lists them; the values are those the hit watch read (a laser's dtEnergy 20 with physicalDamage 0, a pipe
-// pistol's empty damageTypes with physicalDamage 6.75).
+// A Hit's damage type and a number's color: src/numbers/DamageType.cpp. The values are those the hit watch read (a laser's
+// dtEnergy 20 with physicalDamage 0, a pipe pistol's empty damageTypes with physicalDamage 6.75).
 
 using namespace floating_damage;
-
-TEST_CASE("DamageType: each game damage type form maps to its color type, an unknown one to physical")
-{
-    CHECK(damageTypeOf("dtPhysical") == DamageType::Physical);
-    CHECK(damageTypeOf("dtEnergy") == DamageType::Energy);
-    CHECK(damageTypeOf("dtFire") == DamageType::Fire);
-    CHECK(damageTypeOf("dtCryo") == DamageType::Cryo);
-    CHECK(damageTypeOf("dtElectrical") == DamageType::Electrical);
-    CHECK(damageTypeOf("dtPoison") == DamageType::Poison);
-    // both radiation types
-    CHECK(damageTypeOf("dtRadiationExposure") == DamageType::Radiation);
-    CHECK(damageTypeOf("dtRadiationIngestion") == DamageType::Radiation);
-    // a mod's type, a form with no editor ID kept, a near miss
-    CHECK(damageTypeOf("MyModPlasmaDamage") == DamageType::Physical);
-    CHECK(damageTypeOf("") == DamageType::Physical);
-    CHECK(damageTypeOf("dtenergy") == DamageType::Physical);
-}
 
 TEST_CASE("DamageType: the largest entry wins against the physical share")
 {
@@ -50,17 +32,6 @@ TEST_CASE("DamageType: empty damageTypes means physical")
     CHECK(dominantType(0.0f, {}) == DamageType::Physical);
 }
 
-TEST_CASE("DamageType: a weapon keyword names the element of a weapon the game types energy")
-{
-    CHECK(weaponElement("WeaponTypeCryolater") == DamageType::Cryo);
-    CHECK(weaponElement("WeaponTypeFlamer") == DamageType::Fire);
-    CHECK(weaponElement("WeaponTypeShishkebab") == DamageType::Fire);
-    CHECK(weaponElement("AnimsLightningGun") == DamageType::Electrical);
-    CHECK_FALSE(weaponElement("WeaponTypeLaser"));
-    CHECK_FALSE(weaponElement("WeaponTypeCryolator"));
-    CHECK_FALSE(weaponElement(""));
-}
-
 TEST_CASE("DamageType: precedence is crit > sneak > damage type > cNormal")
 {
     const ColorSettings both{ .hitKind = true, .byDamageType = true };
@@ -71,6 +42,18 @@ TEST_CASE("DamageType: precedence is crit > sneak > damage type > cNormal")
     CHECK(pickColor(both, false, false, DamageType::Poison) == NumberColor::Poison);
     // no type (a test number's): cNormal
     CHECK(pickColor(both, false, false, std::nullopt) == NumberColor::Normal);
+}
+
+TEST_CASE("DamageType: each type has its own color")
+{
+    const ColorSettings byType{ .hitKind = true, .byDamageType = true };
+    CHECK(pickColor(byType, false, false, DamageType::Physical) == NumberColor::Physical);
+    CHECK(pickColor(byType, false, false, DamageType::Energy) == NumberColor::Energy);
+    CHECK(pickColor(byType, false, false, DamageType::Fire) == NumberColor::Fire);
+    CHECK(pickColor(byType, false, false, DamageType::Cryo) == NumberColor::Cryo);
+    CHECK(pickColor(byType, false, false, DamageType::Electrical) == NumberColor::Electrical);
+    CHECK(pickColor(byType, false, false, DamageType::Radiation) == NumberColor::Radiation);
+    CHECK(pickColor(byType, false, false, DamageType::Poison) == NumberColor::Poison);
 }
 
 TEST_CASE("DamageType: each switch off skips its colors")
@@ -106,14 +89,4 @@ TEST_CASE("DamageType: with bColorHitKind off, a Tick's number is cNormal")
 {
     // a Tick has no crit, sneak or type, so nothing else colors it
     CHECK(pickColor({ .hitKind = false, .byDamageType = true }, false, false, std::nullopt, true) == NumberColor::Normal);
-}
-
-TEST_CASE("DamageType: names go both ways")
-{
-    for (const auto type : { DamageType::Physical, DamageType::Energy, DamageType::Fire, DamageType::Cryo, DamageType::Electrical, DamageType::Radiation, DamageType::Poison }) {
-        CHECK(damageTypeFromName(damageTypeName(type)) == type);
-    }
-    CHECK(damageTypeName(DamageType::Radiation) == "radiation");
-    CHECK_FALSE(damageTypeFromName("Energy"));
-    CHECK_FALSE(damageTypeFromName(""));
 }

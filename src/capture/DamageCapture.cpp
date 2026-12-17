@@ -1,5 +1,6 @@
 #include "DamageCapture.h"
 
+#include "core/game/DamageTypes.h"
 #include "core/game/Hits.h"
 #include "core/perf/Perf.h"
 
@@ -35,9 +36,8 @@ namespace floating_damage
         constexpr std::size_t MAX_TYPED_ENTRIES = 8;
 
         /**
-         * A Hit's damage type: the largest damageTypes entry against physicalDamage, each form told by its editor ID. An
-         * energy pick takes the element a keyword of the weapon's record names, for the weapons the game types dtEnergy
-         * though their damage is cryo, fire or electrical.
+         * A Hit's damage type: the largest damageTypes entry against physicalDamage, each by its kind for the Hit's weapon (a
+         * Flamer's is fire). A type of no kind, as a mod's that nothing resists, counts as physical.
          */
         DamageType hitDamageType(const game::Hit& hit)
         {
@@ -45,23 +45,10 @@ namespace floating_damage
             std::size_t count = 0;
             for (const auto& [form, value] : hit.damageTypes) {
                 if (count < entries.size()) {
-                    entries[count++] = { damageTypeOf(form->GetFormEditorID()), value };
+                    entries[count++] = { game::getDamageKind(*form, hit.weapon).value_or(DamageType::Physical), value };
                 }
             }
-            const auto type = dominantType(hit.physicalDamage, std::span(entries.data(), count));
-            const auto weapon = hit.weapon ? hit.weapon->As<RE::TESObjectWEAP>() : nullptr;
-            if (type != DamageType::Energy || !weapon) {
-                return type;
-            }
-            auto picked = type;
-            weapon->ForEachKeyword([&picked](const RE::BGSKeyword* keyword) {
-                if (const auto element = weaponElement(keyword->GetFormEditorID())) {
-                    picked = *element;
-                    return RE::BSContainer::ForEachResult::kStop;
-                }
-                return RE::BSContainer::ForEachResult::kContinue;
-            });
-            return picked;
+            return dominantType(hit.physicalDamage, std::span(entries.data(), count));
         }
 
         /**

@@ -3,6 +3,7 @@
 #include "FloatingDamageVR.h"
 #include "core/devbench/DevBench.h"
 #include "core/game/BodyParts.h"
+#include "core/game/DamageTypes.h"
 #include "core/game/GameText.h"
 #include "core/game/GameTime.h"
 #include "game/BodyParts.h"
@@ -360,7 +361,7 @@ namespace floating_damage
                     { "blocked", content.blocked },
                     { "bodyPart", content.bodyPart },
                     { "tag", row.tag },
-                    { "damageType", content.damageType ? nlohmann::json(damageTypeName(*content.damageType)) : nlohmann::json(nullptr) },
+                    { "damageType", content.damageType ? nlohmann::json(game::damageKindId(*content.damageType)) : nlohmann::json(nullptr) },
                     { "tick", content.tick },
                     { "total", content.total },
                     { "totalHits", row.number.hits },
@@ -510,7 +511,7 @@ namespace floating_damage
             const float blocked = argNumber(args, "blocked", 0.0f);
             const auto bodyPart = upperCase(devbench::argString(args, "tag"));
             const auto typeName = devbench::argString(args, "type");
-            const auto damageType = damageTypeFromName(typeName);
+            const auto damageType = game::damageKindFromId(typeName);
             if (!typeName.empty() && !damageType) {
                 throw std::invalid_argument(std::format("'{}' is no damage type: physical, energy, fire, cryo, electrical, radiation or poison", typeName));
             }
@@ -657,7 +658,7 @@ namespace floating_damage
 
         /**
          * Every damage type form of the load order, as the data handler holds them: its form ID, editor ID, resistance actor
-         * value and the color type the mod maps its editor ID to.
+         * value and the color type the mod takes it for.
          */
         nlohmann::json listDamageTypes(const nlohmann::json&)
         {
@@ -675,7 +676,7 @@ namespace floating_damage
                 types.push_back({ { "form", std::format("{:08X}", form->GetFormID()) },
                     { "editorId", editorId },
                     { "resistance", resistance ? resistance->GetFormEditorID() : "" },
-                    { "colorType", damageTypeName(damageTypeOf(editorId)) } });
+                    { "colorType", game::damageKindId(game::getDamageKind(*form).value_or(DamageType::Physical)) } });
             }
             return { { "count", types.size() }, { "types", types } };
         }
@@ -749,7 +750,7 @@ namespace floating_damage
 
         devbench::addAction({ .name = "damagetypes",
             .description = "damagetypes: every damage type form of the load order (form, editorId, resistance actor value) and the color type the mod maps it to "
-                           "(colorType: physical, energy, fire, cryo, electrical, radiation, poison; an unknown editor ID is physical)",
+                           "(colorType: physical, energy, fire, cryo, electrical, radiation, poison; one that no such resistance stops is physical)",
             .handler = listDamageTypes });
 
         devbench::setStateProvider<ModState>(

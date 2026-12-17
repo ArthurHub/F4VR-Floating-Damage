@@ -175,7 +175,7 @@ Checked once, when a number spawns; a number that fails spawns nothing, and a st
 Precedence: damage over time > crit > sneak > damage type > `cNormal`.
 
 - With `bColorHitKind` (on), a Tick stream's number is `cDamageOverTime`, a crit `cCrit` and a sneak attack `cSneak`.
-- With `bColorByDamageType` (off), a Hit takes its damage type's color. A damage type form is told by its editor ID, as FO4-Cheats-Tools' `HitLog.cpp` does. Only Fallout4.esm defines damage types ([16](issues/16-damage-type-colors.md)):
+- With `bColorByDamageType` (off), a Hit takes its damage type's color. A damage type form is told by the resistance that stops it, with the framework's `getDamageKind()`, so a mod's own type that fire resistance stops is fire. Only Fallout4.esm defines damage types ([16](issues/16-damage-type-colors.md)):
 
   | Editor ID | Color |
   |---|---|
@@ -186,7 +186,7 @@ Precedence: damage over time > crit > sneak > damage type > `cNormal`.
   | `dtElectrical` | `cElectrical` |
   | `dtRadiationExposure`, `dtRadiationIngestion` | `cRadiation` |
   | `dtPoison` | `cPoison` |
-  | any other (a mod's own type) | `cPhysical` |
+  | a mod's own type that none of their resistances stops | `cPhysical` |
 
 - **Elemental weapons:** the game types the Cryolator, Flamer, Shishkebab and Tesla Rifle as `dtEnergy`. A Hit whose type comes out energy takes the element its weapon's keyword names: `WeaponTypeCryolater` (the game's spelling) is cryo, `WeaponTypeFlamer` and `WeaponTypeShishkebab` fire, `AnimsLightningGun` (the Tesla Rifle) electrical.
 - Merged pellets take the type of their biggest Hit.
