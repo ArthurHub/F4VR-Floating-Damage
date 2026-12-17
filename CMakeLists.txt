@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 4.2)
 # >>> Project
 set(NAME "FloatingDamageVR")
 set(FRIENDLY_NAME "Floating Damage VR")
-set(VERSION 0.1.0)
+set(VERSION 1.0.0)
 
 message(">>> Start build for '${NAME}' v${VERSION}")
 
