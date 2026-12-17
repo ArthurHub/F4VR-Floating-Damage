@@ -1,11 +1,11 @@
 #include "FloatingDamageVR.h"
 
+#include "core/game/GameTime.h"
 #include "core/game/GameUtils.h"
 #include "core/game/PlayerNodes.h"
 #include "core/perf/Perf.h"
 #include "devbench/FloatingDamageDevBench.h"
 #include "game/BodyParts.h"
-#include "game/GameClock.h"
 #include "game/Scope.h"
 #include "render/LineOfSight.h"
 #include "render/SpawnPoint.h"
@@ -369,7 +369,7 @@ namespace floating_damage
         }
 
         const auto settings = poolSettings();
-        _lastFrameDelta = gameFrameDelta();
+        _lastFrameDelta = game::getFrameGameTime();
         _gameTime += _lastFrameDelta;
         {
             F4CF_PERF_SCOPE("advancePool");

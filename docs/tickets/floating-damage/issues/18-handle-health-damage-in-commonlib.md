@@ -1,6 +1,6 @@
 # Declare Actor::HandleHealthDamage at its VR slot in FO4-CommonLib
 
-Status: needs-triage
+Status: resolved
 Type: task
 
 Spec: the Ticks section of [spec.md](../spec.md)
@@ -26,3 +26,10 @@ The Tick patch hard-codes what belongs in FO4-CommonLib. `src/capture/DamageCapt
 ## Comments
 
 Raised by the code-quality review of 2026-12-15 (altitude): the fix belongs in the library, not in the mod.
+
+**Resolved 2026-12-17,** another way than asked: the capture moved to the framework.
+
+- **The premise was wrong.** In a VR-only build, as this mod's, CommonLib's declaration is at slot 0x112 since its `617ed15` (2026-11-11), which added VR's extra `Actor` virtuals: a compiled call goes through `[vtable+0x890]`. The `// 110` beside it is the flat number. Only the cross build (`FALLOUT_CROSS_VR`, devbench's) has it at the flat slot. A non-virtual wrapper would have moved every later slot.
+- **CommonLib** has the slot for a hook, `Actor::HandleHealthDamageSlot()`, and the game's own difficulty rule, `GamePlayFormulas::GetDifficultyMultiplier`. `PlayerCharacter`'s vtable holds the same function at the same slot. Flat has it at 0x110 in 1.10.163, 1.10.984 and 1.11.240 (read in the binaries, not run).
+- **The framework** hooks it: `subscribeToHealthLoss` (`game/Hits.h`) hands over each loss of health with the ID of the hit it comes from. The mod has no sink, patch, slot or address of its own.
+- **In the game** (VR, Very Hard): 377 losses of hits, 4 kills among them, each matched its hit's target and amount, and none was missing; the player's bleed and fire were Ticks. The player's own weapon hits could not be fired through devbench.

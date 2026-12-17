@@ -2,9 +2,9 @@
 
 #include "FloatingDamageVR.h"
 #include "core/devbench/DevBench.h"
-#include "core/game/GameText.h"
+#include "core/game/BodyParts.h"
+#include "core/game/GameTime.h"
 #include "game/BodyParts.h"
-#include "game/GameClock.h"
 #include "game/Scope.h"
 #include "numbers/BodyPartName.h"
 #include "render/LineOfSight.h"
@@ -287,7 +287,7 @@ namespace floating_damage
 
             state.frameDelta = mod.lastFrameDelta();
             state.gameTime = mod.gameTime();
-            state.paused = game::isPlayerLoaded() && isGamePaused();
+            state.paused = game::isPlayerLoaded() && game::isGamePaused();
             state.scoped = game::isPlayerLoaded() && isScoped();
             state.layer = mod.renderer().layerShown();
             state.drawn = mod.renderer().drawnLastFrame();
@@ -594,17 +594,17 @@ namespace floating_damage
         {
             const auto actor = &actorArgument(args);
             const auto race = actor->race;
-            const auto data = race ? race->bodyPartData : nullptr;
+            const auto data = actor->GetBodyPartData();
             auto parts = nlohmann::json::array();
             for (int limb = 0; limb < static_cast<int>(std::extent_v<decltype(RE::BGSBodyPartData::partArray)>); ++limb) {
-                const auto part = data ? data->partArray[limb] : nullptr;
+                const auto part = game::getBodyPart(*actor, limb);
                 if (!part) {
                     continue;
                 }
                 const auto& partData = part->data;
                 const auto av = partData.actorValue;
                 parts.push_back({ { "limb", limb },
-                    { "name", game::gameTextToUtf8(part->partName) },
+                    { "name", game::getBodyPartName(*actor, limb) },
                     { "tag", bodyPartTag(*actor, limb) },
                     { "toHitChance", partData.toHitChance },
                     { "flags", std::format("{:#04x}", partData.flags) },

@@ -1,6 +1,6 @@
 # Move the game frame clock into the framework
 
-Status: needs-triage
+Status: resolved
 Type: task
 
 Spec: [Motion](../spec.md#motion)
@@ -26,3 +26,8 @@ Whether the framework takes this is the user's call: it adds framework API.
 ## Comments
 
 Raised by the code-quality review of 2026-12-15 (altitude and reuse).
+
+**Resolved 2026-12-17.** The framework's `game/GameTime.h` has `getFrameGameTime()` and `isGamePaused()`, and the mod's `GameClock` files are gone.
+
+- In the game: `sgtm 0.5` halved the frame's game time, and it was 0 with the pause menu open and ran on after.
+- Flat: `delta` is at +0x10 of the timer in 1.10.163, 1.10.984, 1.11.240 and VR, by the accesses to it in each binary. `menuMode` at +0x1E0 is what flat mods (F4SE Menu Framework) pause the game with. Not run on flat.
