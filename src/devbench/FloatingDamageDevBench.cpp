@@ -2,6 +2,7 @@
 
 #include "FloatingDamageVR.h"
 #include "core/devbench/DevBench.h"
+#include "core/game/GameText.h"
 #include "game/BodyParts.h"
 #include "game/GameClock.h"
 #include "game/Scope.h"
@@ -607,7 +608,7 @@ namespace floating_damage
                 const auto& partData = part->data;
                 const auto av = partData.actorValue;
                 parts.push_back({ { "limb", limb },
-                    { "name", std::string_view(part->partName) },
+                    { "name", game::gameTextToUtf8(part->partName) },
                     { "tag", bodyPartTag(*actor, limb) },
                     { "toHitChance", partData.toHitChance },
                     { "flags", std::format("{:#04x}", partData.flags) },

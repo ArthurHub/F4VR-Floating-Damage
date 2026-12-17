@@ -1,5 +1,6 @@
 #include "BodyParts.h"
 
+#include "core/game/GameText.h"
 #include "numbers/BodyPartName.h"
 
 namespace floating_damage
@@ -26,19 +27,20 @@ namespace floating_damage
 
         /**
          * The game's name for the body part a Hit's damageLimb names on a Target, as VATS shows it: its race's
-         * BGSBodyPartData entry, localized at load. A foot is named as the leg on its side when that leg shares its limb
-         * condition. Empty for no limb (an explosion's -1), a part the race lacks, or one that is no limb. Game thread.
+         * BGSBodyPartData entry, localized at load, in UTF-8 (an English plugin has it in Windows-1252). A foot is named as
+         * the leg on its side when that leg shares its limb condition. Empty for no limb (an explosion's -1), a part the race
+         * lacks, or one that is no limb. Game thread.
          */
-        std::string_view bodyPartName(const RE::Actor& target, const int limb)
+        std::string bodyPartName(const RE::Actor& target, const int limb)
         {
             const auto part = limbPart(target, limb);
             if (!part) {
                 return {};
             }
             if (const auto leg = limbPart(target, footLeg(limb)); leg && leg->data.actorValue == part->data.actorValue) {
-                return leg->partName;
+                return game::gameTextToUtf8(leg->partName);
             }
-            return part->partName;
+            return game::gameTextToUtf8(part->partName);
         }
     }
 

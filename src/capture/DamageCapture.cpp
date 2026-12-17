@@ -1,6 +1,7 @@
 #include "DamageCapture.h"
 
 #include "core/common/CommonUtils.h"
+#include "core/game/GameSettings.h"
 #include "core/perf/Perf.h"
 
 // The capture, on the game's worker threads: the TESHitEvent sink reads each Hit on an actor into a plain record and
@@ -40,8 +41,8 @@ namespace floating_damage
         std::atomic<int> g_looseHitCalls = 0;
 
         // fDiffMultHPByPC<suffix>, the player's damage dealt, by DIFFICULTY_LEVEL: Very Easy through True Survival, the
-        // two Survivals sharing TSV
-        constexpr std::array<std::string_view, 7> PLAYER_DAMAGE_SETTINGS{ "fDiffMultHPByPCVE",
+        // two Survivals sharing TSV; strings, as getFloatSetting takes them, so a Hit allocates none
+        const std::array<std::string, 7> PLAYER_DAMAGE_SETTINGS{ "fDiffMultHPByPCVE",
             "fDiffMultHPByPCE",
             "fDiffMultHPByPCN",
             "fDiffMultHPByPCH",
@@ -56,16 +57,14 @@ namespace floating_damage
         float playerDamageMultiplier()
         {
             const auto player = RE::PlayerCharacter::GetSingleton();
-            const auto settings = RE::GameSettingCollection::GetSingleton();
-            if (!player || !settings) {
+            if (!player) {
                 return 1.0f;
             }
             const auto level = static_cast<std::size_t>(player->GetDifficultyLevel());
             if (level >= PLAYER_DAMAGE_SETTINGS.size()) {
                 return 1.0f;
             }
-            const auto setting = settings->GetSetting(PLAYER_DAMAGE_SETTINGS[level]);
-            return setting && setting->GetType() == RE::Setting::SETTING_TYPE::kFloat ? setting->GetFloat() : 1.0f;
+            return game::getFloatSetting(PLAYER_DAMAGE_SETTINGS[level]).value_or(1.0f);
         }
 
         using HandleHealthDamageFn = void(RE::Actor*, RE::Actor*, float);
