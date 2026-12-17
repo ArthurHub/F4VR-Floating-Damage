@@ -3,24 +3,10 @@
 #include <algorithm>
 #include <vector>
 
-#include "numbers/DamageRecord.h"
-
 namespace floating_damage
 {
     namespace
     {
-        // the body part types that have a side, as BGSBodyPartData::PartType numbers them
-        constexpr int LEFT_ARM_1 = 6;
-        constexpr int LEFT_ARM_2 = 7;
-        constexpr int RIGHT_ARM_1 = 8;
-        constexpr int RIGHT_ARM_2 = 9;
-        constexpr int LEFT_LEG_1 = 10;
-        constexpr int LEFT_LEG_3 = 12;
-        constexpr int RIGHT_LEG_1 = 13;
-        constexpr int RIGHT_LEG_3 = 15;
-        constexpr int LEFT_FOOT = 23;
-        constexpr int RIGHT_FOOT = 24;
-
         /**
          * The byte length of the UTF-8 sequence starting at a position: 1 for ASCII and for a byte that starts no valid
          * sequence, so text in another encoding passes through byte by byte.
@@ -160,43 +146,6 @@ namespace floating_damage
                 return static_cast<unsigned char>(c) >= 0xE0;
             });
         }
-    }
-
-    /**
-     * The body part type on the other side of the body from one (BGSBodyPartData::PartType): the left arm's two parts with
-     * the right arm's, the legs' three with theirs, the feet; NO_LIMB for a part with no side (the head, the torso).
-     */
-    int sidePartner(const int limb)
-    {
-        if (limb >= LEFT_ARM_1 && limb <= LEFT_ARM_2) {
-            return limb + (RIGHT_ARM_1 - LEFT_ARM_1);
-        }
-        if (limb >= RIGHT_ARM_1 && limb <= RIGHT_ARM_2) {
-            return limb - (RIGHT_ARM_1 - LEFT_ARM_1);
-        }
-        if (limb >= LEFT_LEG_1 && limb <= LEFT_LEG_3) {
-            return limb + (RIGHT_LEG_1 - LEFT_LEG_1);
-        }
-        if (limb >= RIGHT_LEG_1 && limb <= RIGHT_LEG_3) {
-            return limb - (RIGHT_LEG_1 - LEFT_LEG_1);
-        }
-        if (limb == LEFT_FOOT) {
-            return RIGHT_FOOT;
-        }
-        return limb == RIGHT_FOOT ? LEFT_FOOT : NO_LIMB;
-    }
-
-    /**
-     * The leg a foot part type belongs to (LeftFoot -> LeftLeg1, RightFoot -> RightLeg1), NO_LIMB for any other part. VATS
-     * has no foot target, and a race's foot entries carry internal names ("RaiderLeftFoot"), so a foot Hit is named as its
-     * leg.
-     */
-    int footLeg(const int limb)
-    {
-        if (limb == LEFT_FOOT) {
-            return LEFT_LEG_1;
-        }
-        return limb == RIGHT_FOOT ? RIGHT_LEG_1 : NO_LIMB;
     }
 
     /**

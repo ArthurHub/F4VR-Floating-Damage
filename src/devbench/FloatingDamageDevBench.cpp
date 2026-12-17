@@ -3,6 +3,7 @@
 #include "FloatingDamageVR.h"
 #include "core/devbench/DevBench.h"
 #include "core/game/BodyParts.h"
+#include "core/game/GameText.h"
 #include "core/game/GameTime.h"
 #include "game/BodyParts.h"
 #include "game/Scope.h"
@@ -619,8 +620,8 @@ namespace floating_damage
         }
 
         /**
-         * An actor's body parts as its race names them, by part type (the damageLimb a Hit reports): the game's localized
-         * name, and the body part Tag the mod makes of it.
+         * An actor's body parts as its race has them, by part type (the damageLimb a Hit reports): the record's own name, the
+         * name VATS shows, the limb it is of, and the body part Tag the mod makes of it.
          */
         nlohmann::json describeBodyParts(const nlohmann::json& args)
         {
@@ -635,8 +636,11 @@ namespace floating_damage
                 }
                 const auto& partData = part->data;
                 const auto av = partData.actorValue;
+                const auto limbKind = game::getLimb(*actor, limb);
                 parts.push_back({ { "limb", limb },
+                    { "recordName", part->partName.empty() ? std::string() : game::gameTextToUtf8(part->partName) },
                     { "name", game::getBodyPartName(*actor, limb) },
+                    { "limbKind", limbKind ? nlohmann::json(game::limbId(*limbKind)) : nlohmann::json(nullptr) },
                     { "tag", bodyPartTag(*actor, limb) },
                     { "toHitChance", partData.toHitChance },
                     { "flags", std::format("{:#04x}", partData.flags) },
@@ -737,8 +741,9 @@ namespace floating_damage
             .handler = describeAnchor });
 
         devbench::addAction({ .name = "bodyparts",
-            .description = "bodyparts: an actor's race, its BGSBodyPartData and each named body part by part type (the limb a Hit reports): the game's localized "
-                           "name and the body part Tag made of it (side dropped, in capitals)",
+            .description = "bodyparts: an actor's race, its BGSBodyPartData and its body parts by part type (the limb a Hit reports): the record's own name, the "
+                           "name VATS shows (empty for a part that is no limb, a foot's is its leg's), the limb it is of (limbKind), and the body part Tag made of it "
+                           "(side dropped, in capitals)",
             .arguments = { { "ref", devbench::argument("string", "sight, anchor, bodyparts: the reference's form ID in hex") } },
             .handler = describeBodyParts });
 

@@ -1,7 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "numbers/BodyPartName.h"
-#include "numbers/DamageRecord.h"
 
 // A body part Tag's text from the game's part names: src/numbers/BodyPartName.cpp. The English names are the game's
 // (read through devbench `bodyparts`); the other languages' are representative of how each writes a side, not read from
@@ -15,33 +14,6 @@ namespace
     std::string tag(const std::string_view name, const std::string_view partner)
     {
         return sidelessName(upperCase(name), upperCase(partner));
-    }
-}
-
-TEST_CASE("BodyPartName: each sided part type has its partner on the other side")
-{
-    CHECK(sidePartner(6) == 8);
-    CHECK(sidePartner(8) == 6);
-    CHECK(sidePartner(7) == 9);
-    CHECK(sidePartner(9) == 7);
-    CHECK(sidePartner(10) == 13);
-    CHECK(sidePartner(11) == 14);
-    CHECK(sidePartner(12) == 15);
-    CHECK(sidePartner(15) == 12);
-    CHECK(sidePartner(23) == 24);
-    CHECK(sidePartner(24) == 23);
-    // the torso, the head and the parts that are no limb have none
-    for (const int limb : { NO_LIMB, 0, 1, 2, 5, 16, 17, 18, 19 }) {
-        CHECK(sidePartner(limb) == NO_LIMB);
-    }
-}
-
-TEST_CASE("BodyPartName: a foot belongs to the first leg part of its side")
-{
-    CHECK(footLeg(23) == 10);
-    CHECK(footLeg(24) == 13);
-    for (const int limb : { NO_LIMB, 0, 1, 10, 13, 22, 25 }) {
-        CHECK(footLeg(limb) == NO_LIMB);
     }
 }
 
