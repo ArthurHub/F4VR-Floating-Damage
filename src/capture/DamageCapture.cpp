@@ -124,8 +124,9 @@ namespace floating_damage
 
         /**
          * Whether a HandleHealthDamage call is a pending Hit's own: the same Target and the amount the Hit removed, else
-         * the oldest pending Hit on that Target, as a mod or a perk can change the amount after the event. The matched
-         * entry is removed, so each Hit drops one call.
+         * the oldest pending Hit on that Target: the game stops a dead actor's health at -30, so a kill's call takes only
+         * the health down to it and a call on a corpse 0.001, and a mod or a perk can change the amount after the event.
+         * The matched entry is removed, so each Hit drops one call.
          */
         bool takeHit(const std::uint32_t target, const float amount, const std::uint64_t frame)
         {
