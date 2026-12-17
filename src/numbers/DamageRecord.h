@@ -72,9 +72,10 @@ namespace floating_damage
         // the Source's form ID, 0 for none
         std::uint32_t source = 0;
         SourceClass sourceClass = SourceClass::None;
-        // the health it removed (a Hit's healthDamage, a Tick's HandleHealthDamage amount made positive), overkill included
+        // the health it removed (a Hit's healthDamage, the player's scaled by the difficulty; a Tick's HandleHealthDamage
+        // amount made positive), overkill included
         float amount = 0.0f;
-        // what armor, resistances and a block took
+        // what armor, resistances and a block took, the player's scaled by the difficulty as amount is
         float blocked = 0.0f;
         bool crit = false;
         bool sneak = false;

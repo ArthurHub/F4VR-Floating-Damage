@@ -421,7 +421,11 @@ namespace floating_damage
                                 { "outOfRange", capture.ticksOutOfRange },
                                 { "outOfSight", capture.ticksOutOfSight },
                                 { "unloaded", capture.streamsUnloaded } } } } },
-                { "patch", { { "ticks", state.patch.ticks }, { "hitCalls", state.patch.hitCalls }, { "unmatchedHits", state.patch.unmatchedHits } } } };
+                { "patch",
+                    { { "ticks", state.patch.ticks },
+                        { "hitCalls", state.patch.hitCalls },
+                        { "looseHitCalls", state.patch.looseHitCalls },
+                        { "unmatchedHits", state.patch.unmatchedHits } } } };
 
             return { { "numbers", { { "live", state.live }, { "evicting", state.evicting }, { "listed", state.numbers.size() }, { "perTarget", perTarget }, { "list", numbers } } },
                 { "recent", recent },
@@ -731,7 +735,8 @@ namespace floating_damage
             "tick (for a tick, "
             "hits is the Ticks gathered); streams: the open Tick streams (target, source, sourceClass, "
             "gathered since the last number, ticks in it, untilNext and idle in game seconds, total, shown); capture.ticks: Tick records, numbers shown, "
-            "dropped by reason; capture.patch: HandleHealthDamage calls queued as Ticks, calls dropped as a Hit's own (hitCalls), and Hits whose call never "
+            "dropped by reason; capture.patch: HandleHealthDamage calls queued as Ticks, calls dropped as a Hit's own (hitCalls; looseHitCalls: of them, those "
+            "matched by Target alone, their amount not the Hit's, should stay 0), and Hits whose call never "
             "came (unmatchedHits, should stay 0); clock: frameDelta and gameTime (game seconds the numbers aged, 0 a frame while paused), paused, scoped (the game's ScopeMenu is "
             "open); render: layer (onTop or "
             "occluded, by bHideBehindWorld; scoped while scoped: drawn at Submit, over the lens), drawn "

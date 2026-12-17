@@ -37,6 +37,36 @@ namespace floating_damage
         std::atomic<int> g_ticks = 0;
         std::atomic<int> g_hitCalls = 0;
         std::atomic<int> g_unmatchedHits = 0;
+        std::atomic<int> g_looseHitCalls = 0;
+
+        // fDiffMultHPByPC<suffix>, the player's damage dealt, by DIFFICULTY_LEVEL: Very Easy through True Survival, the
+        // two Survivals sharing TSV
+        constexpr std::array<std::string_view, 7> PLAYER_DAMAGE_SETTINGS{ "fDiffMultHPByPCVE",
+            "fDiffMultHPByPCE",
+            "fDiffMultHPByPCN",
+            "fDiffMultHPByPCH",
+            "fDiffMultHPByPCVH",
+            "fDiffMultHPByPCTSV",
+            "fDiffMultHPByPCTSV" };
+
+        /**
+         * The difficulty's multiplier on the player's damage: TESHitEvent reports a Hit's healthDamage before it, and the
+         * Target loses the scaled amount. 1 where the level or its game setting can't be read.
+         */
+        float playerDamageMultiplier()
+        {
+            const auto player = RE::PlayerCharacter::GetSingleton();
+            const auto settings = RE::GameSettingCollection::GetSingleton();
+            if (!player || !settings) {
+                return 1.0f;
+            }
+            const auto level = static_cast<std::size_t>(player->GetDifficultyLevel());
+            if (level >= PLAYER_DAMAGE_SETTINGS.size()) {
+                return 1.0f;
+            }
+            const auto setting = settings->GetSetting(PLAYER_DAMAGE_SETTINGS[level]);
+            return setting && setting->GetType() == RE::Setting::SETTING_TYPE::kFloat ? setting->GetFloat() : 1.0f;
+        }
 
         using HandleHealthDamageFn = void(RE::Actor*, RE::Actor*, float);
         HandleHealthDamageFn* g_originalHandleHealthDamage = nullptr;
@@ -93,17 +123,30 @@ namespace floating_damage
         }
 
         /**
-         * Whether a HandleHealthDamage call is a pending Hit's own: the same Target and the amount the Hit removed. The
-         * matched entry is removed, so each Hit drops one call.
+         * Whether a HandleHealthDamage call is a pending Hit's own: the same Target and the amount the Hit removed, else
+         * the oldest pending Hit on that Target, as a mod or a perk can change the amount after the event. The matched
+         * entry is removed, so each Hit drops one call.
          */
         bool takeHit(const std::uint32_t target, const float amount, const std::uint64_t frame)
         {
             forgetStaleHits(frame);
+            std::optional<std::size_t> sameTarget;
             for (std::size_t i = 0; i < t_pendingCount; ++i) {
-                if (t_pendingHits[i].target == target && common::fEqual(t_pendingHits[i].amount, amount)) {
+                if (t_pendingHits[i].target != target) {
+                    continue;
+                }
+                if (common::fEqual(t_pendingHits[i].amount, amount)) {
                     removePendingHit(i);
                     return true;
                 }
+                if (!sameTarget) {
+                    sameTarget = i;
+                }
+            }
+            if (sameTarget) {
+                removePendingHit(*sameTarget);
+                ++g_looseHitCalls;
+                return true;
             }
             return false;
         }
@@ -202,15 +245,18 @@ namespace floating_damage
                 }
 
                 const auto aggressor = data.aggressor.get();
+                const auto sourceClass = classifySource(aggressor.get());
+                const float scale = sourceClass == SourceClass::Player ? playerDamageMultiplier() : 1.0f;
+                const float amount = data.healthDamage * scale;
                 const auto& at = data.impactData.location;
                 using Flag = RE::HitData::Flag;
                 DamageRecord record{ .kind = RecordKind::Hit,
                     .target = target->formID,
                     .targetHandle = data.target.native_handle(),
                     .source = aggressor ? aggressor->formID : 0,
-                    .sourceClass = classifySource(aggressor.get()),
-                    .amount = data.healthDamage,
-                    .blocked = data.resistedPhysicalDamage + data.resistedTypedDamage,
+                    .sourceClass = sourceClass,
+                    .amount = amount,
+                    .blocked = (data.resistedPhysicalDamage + data.resistedTypedDamage) * scale,
                     .crit = data.flags.all(Flag::kCritical),
                     .sneak = data.flags.all(Flag::kSneakAttack),
                     .fatal = data.flags.all(Flag::kFatal),
@@ -221,9 +267,9 @@ namespace floating_damage
                     .healthBefore = healthOf(*target),
                     .damageType = hitDamageType(data) };
                 const auto frame = DamageQueue::get().push(record);
-                // its damage reaches HandleHealthDamage next, on this thread, as amount -healthDamage
-                if (data.healthDamage > 0.0f) {
-                    rememberHit(target->formID, data.healthDamage, frame);
+                // its damage reaches HandleHealthDamage next, on this thread, as -amount
+                if (amount > 0.0f) {
+                    rememberHit(target->formID, amount, frame);
                 }
                 return RE::BSEventNotifyControl::kContinue;
             }
@@ -303,13 +349,14 @@ namespace floating_damage
 
     PatchCounts patchCounts()
     {
-        return { .ticks = g_ticks.load(), .hitCalls = g_hitCalls.load(), .unmatchedHits = g_unmatchedHits.load() };
+        return { .ticks = g_ticks.load(), .hitCalls = g_hitCalls.load(), .looseHitCalls = g_looseHitCalls.load(), .unmatchedHits = g_unmatchedHits.load() };
     }
 
     void resetPatchCounts()
     {
         g_ticks = 0;
         g_hitCalls = 0;
+        g_looseHitCalls = 0;
         g_unmatchedHits = 0;
     }
 }

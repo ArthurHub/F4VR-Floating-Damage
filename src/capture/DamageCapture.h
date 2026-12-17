@@ -12,6 +12,8 @@ namespace floating_damage
         // calls queued as Ticks, and calls dropped as a Hit's own
         int ticks = 0;
         int hitCalls = 0;
+        // of hitCalls, those matched by Target alone, their amount not the Hit's (should stay 0)
+        int looseHitCalls = 0;
         // Hits the sink remembered whose call never came: forgotten after a frame, or pushed out of a full list
         int unmatchedHits = 0;
     };
