@@ -19,7 +19,6 @@ add_executable(${PROJECT_NAME}_tests
   numbers/TickStreamsTests.cpp
   render/LabelLayoutTests.cpp
   render/ScopeLensTests.cpp
-  render/SightLineTests.cpp
   # the plain-std sources under test, as ${SOURCE_DIR}/<area>/<file>.cpp
   ${SOURCE_DIR}/numbers/BodyPartName.cpp
   ${SOURCE_DIR}/numbers/DamageType.cpp
@@ -28,7 +27,6 @@ add_executable(${PROJECT_NAME}_tests
   ${SOURCE_DIR}/numbers/TickStreams.cpp
   ${SOURCE_DIR}/render/LabelLayout.cpp
   ${SOURCE_DIR}/render/ScopeLens.cpp
-  ${SOURCE_DIR}/render/SightLine.cpp
 )
 
 # No link-time optimization, which the framework's test pieces are not compiled for

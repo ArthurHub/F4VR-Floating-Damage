@@ -541,27 +541,59 @@ namespace floating_damage
         }
 
         /**
+         * How a ray ended, as a word.
+         */
+        const char* rayEndName(const game::RayEnd end)
+        {
+            switch (end) {
+            case game::RayEnd::Clear:
+                return "clear";
+            case game::RayEnd::Hit:
+                return "hit";
+            case game::RayEnd::CastLimit:
+                return "castLimit";
+            default:
+                return "noWorld";
+            }
+        }
+
+        /**
+         * A thing a ray met, as JSON: its collision layer, how far along the ray, its node, and the reference it is of.
+         */
+        nlohmann::json rayHitJson(const game::RayHit& hit)
+        {
+            const auto ref = hit.object ? RE::TESObjectREFR::FindReferenceFor3D(hit.object.get()) : nullptr;
+            return { { "layer", RE::CollisionLayers::GetName(hit.filter) },
+                { "distance", hit.distance },
+                { "node", hit.object ? nlohmann::json(hit.object->name.c_str()) : nlohmann::json(nullptr) },
+                { "ref", ref ? nlohmann::json(std::format("{:#x}", ref->GetFormID())) : nlohmann::json(nullptr) } };
+        }
+
+        /**
          * Runs the line-of-sight test from the HMD to a reference's Tick number spawn point (an actor's torso, or above its
-         * head with sAnchor head) and reports what each of its rays hit, optionally with another collision filter than the
-         * mod's.
+         * head with sAnchor head) and reports what its ray passed through and the cover that stopped it, optionally with
+         * another collision filter than the mod's.
          */
         nlohmann::json testSight(const nlohmann::json& args)
         {
             auto& ref = refArgument(args);
             const auto filterArg = devbench::argString(args, "filter");
-            const auto filter = filterArg.empty() ? SIGHT_FILTER : static_cast<std::uint32_t>(std::stoul(filterArg, nullptr, 16));
+            const auto filter = filterArg.empty() ? RE::CollisionLayers::ITEM_PICK_FILTER : static_cast<std::uint32_t>(std::stoul(filterArg, nullptr, 16));
 
             const auto actor = ref.As<RE::Actor>();
             const auto to = actor ? streamSpawnPoint(*actor, g_config.anchor).at : ref.data.location;
             const auto from = hmdPosition();
-            SightProbe probe;
-            const bool clear = hasLineOfSight(from, to, &probe, filter);
-            return { { "clear", clear },
-                { "casts", probe.result.casts },
-                { "coverAt", probe.result.coverAt },
-                { "length", probe.length },
-                { "hits", probe.hits },
-                { "noWorld", probe.noWorld },
+            std::vector<game::RayHit> passed;
+            const auto result = castSight(from, to, &passed, filter);
+            auto passedJson = nlohmann::json::array();
+            for (const auto& hit : passed) {
+                passedJson.push_back(rayHitJson(hit));
+            }
+            return { { "clear", !result.hit },
+                { "end", rayEndName(result.end) },
+                { "cover", result.hit ? rayHitJson(*result.hit) : nlohmann::json(nullptr) },
+                { "passed", passedJson },
+                { "length", (to - from).Length() },
                 { "filter", std::format("{:#010x}", filter) },
                 { "from", { from.x, from.y, from.z } },
                 { "to", { to.x, to.y, to.z } } };
@@ -689,9 +721,9 @@ namespace floating_damage
             .handler = spawnTestNumbers });
 
         devbench::addAction({ .name = "sight",
-            .description = "sight: the bLineOfSight test from the HMD to a reference's Tick spawn point (its torso, above its head with sAnchor head): clear, the "
-                           "casts made, coverAt (game units from the HMD), the line's length, and each cast's hit (cover, see-through or body, its collision layer "
-                           "and distance)",
+            .description = "sight: the bLineOfSight test from the HMD to a reference's Tick spawn point (its torso, above its head with sAnchor head): clear, how "
+                           "the ray ended (clear, hit, castLimit, noWorld), the cover that stopped it and the bodies and see-through things it passed through (each its "
+                           "collision layer, distance in game units from the HMD, node and reference), and the line's length",
             .arguments = { { "ref", devbench::argument("string", "sight, anchor: the reference's form ID in hex") },
                 { "filter", devbench::argument("string", "sight: a collision filter word in hex to cast with instead of the mod's 0x02420028") } },
             .handler = testSight });
