@@ -36,7 +36,8 @@ namespace floating_damage
         constexpr std::size_t MAX_TYPED_ENTRIES = 8;
 
         /**
-         * A Hit's damage type: the largest damageTypes entry against physicalDamage, each by its kind for the Hit's weapon (a
+         * A Hit's damage type: the largest damageTypes entry against the physical damage, both before resistance (the hit
+         * data's physicalDamage is after it, so the resisted part is added back), each by its kind for the Hit's weapon (a
          * Flamer's is fire). A type of no kind, as a mod's that nothing resists, counts as physical.
          */
         DamageType hitDamageType(const game::Hit& hit)
@@ -48,7 +49,7 @@ namespace floating_damage
                     entries[count++] = { game::getDamageKind(*form, hit.weapon).value_or(DamageType::Physical), value };
                 }
             }
-            return dominantType(hit.physicalDamage, std::span(entries.data(), count));
+            return dominantType(hit.physicalDamage + hit.resistedPhysicalDamage, std::span(entries.data(), count));
         }
 
         /**

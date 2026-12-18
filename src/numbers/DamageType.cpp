@@ -30,8 +30,8 @@ namespace floating_damage
 
     /**
      * A Hit's damage type: the type of its largest damageTypes entry, unless the physical share is larger still. Empty
-     * entries mean physical. A tie goes to the typed entry, as does the first of equal entries. The values compared are
-     * the game's (typed entries before resistance, physicalDamage after it) and only pick the color.
+     * entries mean physical. A tie goes to the typed entry, as does the first of equal entries. Both are before resistance,
+     * as the game's typed entries are, so armor that stops the physical damage does not turn the color to the typed kind.
      */
     DamageType dominantType(const float physicalDamage, const std::span<const TypedDamage> entries)
     {
